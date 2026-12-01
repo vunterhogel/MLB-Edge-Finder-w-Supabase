@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { CalendarCheck, Layers, Moon, Sparkles, PanelLeftClose, PanelLeftOpen, RotateCcw, Sun, Ticket, TrendingUp } from "lucide-react";
+import { CalendarCheck, Database, Layers, Moon, Sparkles, PanelLeftClose, PanelLeftOpen, RotateCcw, Sun, Ticket, TrendingUp } from "lucide-react";
 import MLBApp from "./App";
 import NFLApp from "./sports/nfl/Page";
 import NBAApp from "./sports/nba/Page";
@@ -9,6 +9,7 @@ import Optimizer from "./optimizer/Optimizer";
 import Today from "./hub/Today";
 import MyBets from "./hub/MyBets";
 import MyStats from "./hub/MyStats";
+import { openDataAccess } from "./hub/DataAccess";
 import { useHubBets } from "./hub/useHubBets";
 import { HUB_SPORTS } from "./hub/sports";
 import { useParlays } from "./parlay/store";
@@ -67,6 +68,7 @@ function Sidebar({ route, navigate, onFreshSports }) {
       <div className="side-foot">
         <div className="credits" title="Odds credits left this month"><span>Odds credits</span><b className={cx("num", credits != null && credits < 1000 && "warn")}>{credits != null ? credits.toLocaleString() : "–"}</b></div>
         <button type="button" className="ghostline row" onClick={onFreshSports} title="Every sport back to today's slate: clears loaded games, pulled odds and filters. Tracked bets, stats and board logs are kept."><RotateCcw size={14} />Fresh start, all sports</button>
+        <button type="button" className="ghostline row" onClick={openDataAccess} title="Your odds access code, and moving all of your data to another site address or device"><Database size={14} />Data and access</button>
         <div className="row" style={{ justifyContent: "space-between" }}>
           <Btn sm icon kind="ghost" aria-label={c.theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"} title="Switch theme" onClick={() => setTheme(c.theme === "dark" ? "light" : "dark")}>{c.theme === "dark" ? <Sun /> : <Moon />}</Btn>
           <Btn sm icon kind="ghost" className="hide-s" aria-label={c.navMin ? "Expand the sidebar" : "Collapse the sidebar"} title={c.navMin ? "Expand the sidebar" : "Collapse the sidebar"} onClick={() => setNavMin(!c.navMin)}>{c.navMin ? <PanelLeftOpen /> : <PanelLeftClose />}</Btn>

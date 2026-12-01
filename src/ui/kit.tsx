@@ -52,6 +52,8 @@ export function dismissToast(id) { if (!chrome.toasts.some((t) => t.id === id)) 
 // in-app replacement for window.confirm: confirmDialog({ title, body, confirm, danger, onConfirm })
 export function confirmDialog(d) { chrome.dialog = d; bump(); }
 const closeDialog = () => { chrome.dialog = null; bump(); };
+// cancel: close, and tell the caller (Escape, the scrim and the Cancel button all count)
+const cancelDialog = () => { const d = chrome.dialog; closeDialog(); if (d && d.onCancel) d.onCancel(); };
 
 export function Toasts() {
   const c = useChrome();
@@ -67,18 +69,26 @@ export function Toasts() {
     </div>
   );
 }
+/* A dialog: title, body text, optional content (any element), optional text input (d.input: { label,
+   placeholder, value, type }) whose value goes to onConfirm, and onCancel for Escape / the scrim / Cancel. */
 export function DialogHost() {
   const c = useChrome(), d = c.dialog;
-  useEffect(() => { if (!d) return; const k = (e) => { if (e.key === "Escape") closeDialog(); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [d]);
+  const [text, setText] = useState("");
+  useEffect(() => { setText(d && d.input ? d.input.value || "" : ""); }, [d]);
+  useEffect(() => { if (!d) return; const k = (e) => { if (e.key === "Escape") cancelDialog(); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [d]);
   if (!d) return null;
+  const confirm = () => { closeDialog(); if (d.onConfirm) d.onConfirm(d.input ? text.trim() : undefined); };
   return (
-    <div className="scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) closeDialog(); }}>
+    <div className="scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) cancelDialog(); }}>
       <div className="dialog" role="dialog" aria-modal="true" aria-label={d.title}>
         <h2>{d.title}</h2>
         {d.body ? <p>{d.body}</p> : null}
+        {d.content || null}
+        {d.input ? <input className="field" style={{ width: "100%", marginTop: 12 }} aria-label={d.input.label} placeholder={d.input.placeholder || ""} type={d.input.type || "text"} autoFocus value={text}
+          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && text.trim()) confirm(); }} /> : null}
         <footer>
-          {d.onConfirm ? <Btn onClick={closeDialog}>Cancel</Btn> : null}
-          <Btn kind={d.danger ? "danger" : "primary"} autoFocus onClick={() => { closeDialog(); if (d.onConfirm) d.onConfirm(); }}>{d.confirm || "OK"}</Btn>
+          {d.onConfirm ? <Btn onClick={cancelDialog}>Cancel</Btn> : null}
+          <Btn kind={d.danger ? "danger" : "primary"} autoFocus={!d.input} disabled={!!d.input && !text.trim()} onClick={confirm}>{d.confirm || "OK"}</Btn>
         </footer>
       </div>
     </div>
