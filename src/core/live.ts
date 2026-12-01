@@ -38,6 +38,13 @@ export function clearAllLive(ids) { for (const id of ids) { delete slates[id]; c
 // re-render when any sport's slate or board changes
 export function useLive() { return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => version); }
 
+// a request from another page (the Picks optimizer) to re-pull some of today's games on a sport's board. The
+// sport page picks it up the next time it is opened and asks before spending credits.
+const pullRequests = {};   // sport id -> { date, pks: string[] }
+export function requestPull(id, date, pks) { pullRequests[id] = { date, pks: [...new Set(pks.map(String))] }; bump(); }
+export function takePullRequest(id) { const r = pullRequests[id] || null; delete pullRequests[id]; return r; }
+export const peekPullRequest = (id) => pullRequests[id] || null;
+
 // odds credits left, as last reported by any odds call (every sport shares one odds account)
 let credits = null;
 export const getCredits = () => credits;

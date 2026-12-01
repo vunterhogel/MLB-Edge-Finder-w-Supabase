@@ -11,7 +11,7 @@
 npm test
 ```
 
-Every test should pass. `tests/nba-engine.test.ts` fails if anything changes what the frozen NBA v6.4 engine produces (see `MODEL_GOVERNANCE.md`).
+Every test should pass. `tests/nba-engine.test.ts` fails if anything changes what the frozen NBA v6.4 engine produces (see `MODEL_GOVERNANCE.md`). `tests/probability/` are the shared probability engine's own tests and `tests/optimizer.test.ts` checks the Picks optimizer against it (see `PICKS_OPTIMIZER.md`).
 
 ## After Claude makes changes (push to GitHub)
 

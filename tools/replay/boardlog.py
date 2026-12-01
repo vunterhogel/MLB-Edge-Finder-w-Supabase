@@ -18,7 +18,7 @@ Conventions
   - Pregame rows only (live != true), graded won / lost. Duplicate logIds across exports: the graded copy.
   - Proposition cohort: one row per (date, game, player, market, side), the first line logged (a moved line is
     the same sporting outcome). Probability metrics use the over / home / yes side only: one row per outcome.
-  - ref = consensus fairP where present, else the book's no-vig.
+  - ref = the anchor each row used: consensus fairP where the row was anchored on it (refSource), else the book no-vig.
   - Standard errors are clustered by game (gamePk).
   - Information slope b: OLS slope of (y - ref) on the lean (raw - ref; NBA props: times the disagreement weight
     exp(-(ln(proj/line)/0.08)^2), the form the NBA engine applies). Production p = ref + w x lean, and to first order
@@ -45,6 +45,8 @@ POLICIES = {
     "nhl-v3.5-2026-12-01": {"weights": {}, "shadow": "nhl-v3.4-weights"},
     "nfl-v4.3-2026-11-30": {"weights": {t: .10 for t in ["Pass Yards", "Pass TDs", "Interceptions", "Pass Completions", "Pass Attempts", "Longest Completion", "Rush Yards", "Rush TDs", "Longest Rush", "Receiving TDs", "Longest Reception", "Anytime TD", "Field Goals Made", "Sacks", "Def. Interceptions"]} | {"Receptions": .05, "Receiving Yards": .15, "Kicking Points": .15}},
     "nfl-v4.4-2026-12-01": {"weights": {}, "shadow": "nfl-v4.3-weights"},
+    "nhl-v3.6-2026-12-01": {"weights": {}, "shadow": "nhl-v3.4-weights"},   # anchored on DK no-vig, consensus logged
+    "nfl-v4.5-2026-12-01": {"weights": {}, "shadow": "nfl-v4.3-weights"},
 }
 GATE = {"z_one_sided": 1.645, "calendar_days": 21, "min_games": 60, "max_step": 0.10}
 
@@ -74,7 +76,10 @@ def load(paths):
     graded = graded.sort_values("loggedAt").drop_duplicates("logId")
     for c in ["line", "proj", "fairP", "rawModelP", "calibratedP", "novig", "fairBooks", "odds", "ev", "shadowP", "effW"]:
         graded[c] = pd.to_numeric(graded[c], errors="coerce")
-    graded["ref"] = graded.fairP.fillna(graded.novig)
+    # the reference each row was actually anchored on: rows with provenance say so (refSource); older rows were anchored
+    # on the consensus wherever one existed. Since 2026-12-01 NHL / NFL log the consensus without anchoring on it.
+    anchored = graded.refSource.astype(str).eq("consensus") | (graded.refSource.isna() & graded.fairP.notna())
+    graded["ref"] = np.where(anchored, graded.fairP, graded.novig)
     graded["pid"] = pd.to_numeric(graded.playerId, errors="coerce").astype("Int64").astype(str)
     graded["game"] = graded.gamePk.astype(str)
     return graded, manifest, int(len(d))

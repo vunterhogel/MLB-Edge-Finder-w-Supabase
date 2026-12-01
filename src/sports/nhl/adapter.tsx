@@ -10,9 +10,10 @@ import { createStorage } from "../../core/storage";
 import { logSections } from "../../core/playerLog";
 
 const storage = createStorage("nhlef", MODEL_VERSION, {});
-/* probability policy (core/provenance.ts), Option A: production at the market, v3.4 weights as the shadow */
+/* probability policy (core/provenance.ts), Option A: production at DraftKings' own no-vig, v3.4 weights as the shadow,
+   the consensus logged and measured but not the anchor (2026-12-01, matches the shared engine's NHL source order) */
 const policy = {
-  id: "nhl-optionA-market",
+  id: "nhl-optionA-booknovig", consensusAnchor: false,
   validation: (t) => (CALIB_KEEP[t] == null ? "unvalidated" : CALIB_KEEP[t] > 0 ? "pre-registered" : "market-only"),
   shadowKeep: (t) => (SHADOW_KEEP[t] != null ? SHADOW_KEEP[t] : null), shadowLabel: SHADOW_LABEL,
   oneSided: new Set(), isLineType,

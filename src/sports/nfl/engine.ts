@@ -20,7 +20,7 @@ export function liveProbabilityOver(family, seed, params, currentTotal, line) {
 // for football yet, so every category starts at a conservative, uniform "trust the market a lot"
 // weight. Retune per-category from the Stats tab exactly the way MLB did — do NOT hand-tune
 // these from vibes; wait for graded volume.
-export const MODEL_VERSION = "nfl-v4.4-2026-12-01";   // v4.4: Option A, production weights 0 (v4.3 weights kept as the shadow policy). v4.3: props conditional on playing, weights refit. v4.2: priced against the market consensus of other books (core/consensus.ts). v4.1: Anytime TD one-sided de-vig. Bump on every model change (part of every board-log id). v3: opponent positional matchups (nflverse weekly stats). v4: replay-fit priors / shrinkage / spreads, QB volume from starts
+export const MODEL_VERSION = "nfl-v4.5-2026-12-01";   // v4.5: anchored on DraftKings' own no-vig, the consensus logged but not used (no information over DK no-vig in NFL yet: +0.26 +/- 0.95). v4.4: Option A, production weights 0 (v4.3 weights kept as the shadow policy). v4.3: props conditional on playing, weights refit. v4.2: priced against the market consensus of other books (core/consensus.ts). v4.1: Anytime TD one-sided de-vig. Bump on every model change (part of every board-log id). v3: opponent positional matchups (nflverse weekly stats). v4: replay-fit priors / shrinkage / spreads, QB volume from starts
 /* v4 (2026-11-12): every prior, shrink weight and spread refit by replaying the 2025 season week by week from
    nflverse box scores (inputs built only from earlier weeks, the way the page builds them; the app's own
    projections match the replay at a median ratio of 1.000) and checked on 2026 weeks 1-9 (held out).

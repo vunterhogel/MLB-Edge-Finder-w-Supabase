@@ -324,3 +324,10 @@ Anytime TD is one-sided (DK posts only "Yes"), so its posted price still carried
 - **The v4.3 weights become the shadow policy** (`SHADOW_KEEP`, label `nfl-v4.3-weights`). They are logged on every row as `shadowP` and scored on the same rows, but never shown as a flag.
 - **The projection and raw probability are unchanged** and are still shown and logged.
 - **The way forward** is the planned rebuild, not weight tuning: the nflverse season replay, dispersion, and an opportunity budget. The promotion gate is in `MODEL_GOVERNANCE.md`.
+
+## v4.5 (nfl-v4.5-2026-12-01): anchored on DraftKings' own no-vig
+
+- **The consensus is still computed and logged** on every row (`fairP`, `fairBooks`, `fairBookKeys`), but it is no longer the production anchor.
+- **Why:** it has shown no information over DK no-vig in NFL (+0.26 ± 0.95 log-loss per 1,000 rows, 16 games).
+- **This matches the shared probability engine's NFL source order.**
+- **The consensus becomes the anchor only by passing the promotion gate.**

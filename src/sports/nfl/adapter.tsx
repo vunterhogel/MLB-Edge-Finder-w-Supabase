@@ -35,9 +35,10 @@ function migrateRecord(r) {
   return date ? { ...r, date } : (r.date == null && r.week != null ? { ...r, date: r.week } : r);
 }
 const storage = createStorage("nfief", MODEL_VERSION, {}, migrateRecord);   // nfief_* keys (unchanged)
-/* probability policy (core/provenance.ts), Option A: production at the market, v4.3 weights as the shadow */
+/* probability policy (core/provenance.ts), Option A: production at DraftKings' own no-vig (Anytime TD: one-sided de-vig),
+   v4.3 weights as the shadow, the consensus logged and measured but not the anchor (2026-12-01) */
 const policy = {
-  id: "nfl-optionA-market",
+  id: "nfl-optionA-booknovig", consensusAnchor: false,
   validation: (t) => (CALIB_KEEP[t] == null ? "unvalidated" : CALIB_KEEP[t] > 0 ? "pre-registered" : "market-only"),
   shadowKeep: (t) => (SHADOW_KEEP[t] != null ? SHADOW_KEEP[t] : SHADOW_KEEP_DEFAULT), shadowLabel: SHADOW_LABEL,
   oneSided: new Set(Object.keys(ONE_SIDED_GAMMA)), isLineType,

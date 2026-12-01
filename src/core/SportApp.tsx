@@ -9,7 +9,7 @@ import { Chip, GameDetail } from "./slate";
 import { PlayerAnalysis, PlayerAnalysisIntro } from "./analysis";
 import { ModelPage } from "./model";
 import { useBets } from "./betStore";
-import { betFromEntry, clearBoard, getBoard, saveBoard, setLiveCredits, setSlate } from "./live";
+import { betFromEntry, clearBoard, getBoard, peekPullRequest, saveBoard, setLiveCredits, setSlate, takePullRequest } from "./live";
 import { clearBoardLog as wipeBoardLog, downloadBoardLogCsv, downloadSnapshotsCsv, settleBoardLog as gradeBoardLog } from "./boardlog";
 import { Badge, Banner, Btn, Empty, Expander, Field, MenuBtn, Panel, Pop, SearchField, Seg, Select, Switch, Team, TextIn, Th, confirmDialog, cx, fOdds, fSigned, fTime, readLS, toast, writeLS } from "../ui/kit";
 
@@ -289,7 +289,8 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
         const one = dataFor([bk]);
         byBook[bk] = { rows: parseEventOdds(one, bk), gl: parseGameOdds(one, bk, g) };
       }
-      const withCons = (e) => applyConsensus(e, Object.fromEntries(Object.entries(byBook).filter(([bk]) => bk !== (e.book || book))), sport.api.matchCurrentOdds);
+      const anchor = !sport.policy || sport.policy.consensusAnchor !== false;   // NHL / NFL: consensus logged, not the anchor
+      const withCons = (e) => applyConsensus(e, Object.fromEntries(Object.entries(byBook).filter(([bk]) => bk !== (e.book || book))), sport.api.matchCurrentOdds, anchor);
       // provenance (core/provenance.ts): where each probability came from, the shadow policy's price, and when the
       // book last updated the quote (The Odds API's per-book last_update). Changes no probability.
       const pricedAt = new Date().toISOString();
@@ -339,6 +340,24 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       confirm: "Pull odds", onConfirm: () => pullAll(unpulled),
     });
   }
+
+  // a re-pull request from the Picks optimizer (core/live.ts): asked here, once this sport's page is showing
+  useEffect(() => {
+    if (!routeTab) return;
+    const req = peekPullRequest(sport.id);
+    if (!req) return;
+    if (date !== req.date) { setDate(req.date); return; }
+    if (loading || !games.length) return;
+    takePullRequest(sport.id);
+    const list = games.filter((g) => req.pks.includes(String(g.pk)) && !g.manual && g.status !== "FINAL");
+    if (!list.length) return;
+    const each = pullCost || 9;
+    confirmDialog({
+      title: `Re-pull odds for ${list.length} game${list.length === 1 ? "" : "s"} on your optimizer card?`,
+      body: `This refreshes the prices of every play in ${list.length === 1 ? "that game" : "those games"} and uses about ${(list.length * each).toLocaleString()} odds credits.${credits != null ? ` You have ${credits.toLocaleString()} left.` : ""} The Picks optimizer picks up the new prices automatically.`,
+      confirm: "Pull odds", onConfirm: () => pullAll(list),
+    });
+  }, [routeTab, date, loading, games]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- board (flattened, filtered, grouped, sorted) ---- */
   const boardEntries = useMemo(() => Object.values(board).flat(), [board]);

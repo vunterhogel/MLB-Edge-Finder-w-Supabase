@@ -5,7 +5,8 @@
      modelVersion   the engine version that projected it
      policy         the probability policy that decided how much of the model's lean is used (PROB_POLICY)
      refSource      the market reference the probability is anchored to:
-                      "consensus"       other books' de-vigged prices at the same line, averaged (core/consensus.ts)
+                      "consensus"       other books' de-vigged prices at the same line, averaged (core/consensus.ts);
+                                        only where the sport anchors on it (NBA). NHL / NFL log it without anchoring
                       "book-novig"      the selected book's own two-sided no-vig price
                       "book-onesided"   the selected book's one-sided ("Yes" only) price, power de-vigged
                       "book-implied"    one side only and no de-vig possible: still carries the hold
@@ -52,13 +53,16 @@ export type ProbabilityPolicy = {
   // markets priced from a one-sided ("Yes" only) price
   oneSided?: Set<string>;
   isLineType: (type: string) => boolean;
+  // false: the consensus is logged but the row stays anchored on its own book's no-vig (NHL, NFL since 2026-12-01)
+  consensusAnchor?: boolean;
 };
 
 const r4 = (x) => (x == null || !Number.isFinite(Number(x)) ? null : +Number(x).toFixed(4));
 
 // the market reference a row's probability is anchored to
 export function refOf(e, policy) {
-  if (e.fairP != null) return { ref: Number(e.fairP), refSource: "consensus" };
+  // anchored on the consensus only when the consensus step actually re-anchored the row (older rows: fairP present)
+  if (e.fairP != null && e.consensusAnchored !== false) return { ref: Number(e.fairP), refSource: "consensus" };
   if (e.novig == null) return { ref: null, refSource: null };
   if (e.devigged) return { ref: Number(e.novig), refSource: "book-novig" };
   if (policy && policy.oneSided && policy.oneSided.has(e.type)) return { ref: Number(e.novig), refSource: "book-onesided" };

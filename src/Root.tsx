@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { CalendarCheck, Layers, Moon, PanelLeftClose, PanelLeftOpen, RotateCcw, Sun, Ticket, TrendingUp } from "lucide-react";
+import { CalendarCheck, Layers, Moon, Sparkles, PanelLeftClose, PanelLeftOpen, RotateCcw, Sun, Ticket, TrendingUp } from "lucide-react";
 import MLBApp from "./App";
 import NFLApp from "./sports/nfl/Page";
 import NBAApp from "./sports/nba/Page";
 import NHLApp from "./sports/nhl/Page";
 import ParlayBuilder from "./parlay/ParlayBuilder";
+import Optimizer from "./optimizer/Optimizer";
 import Today from "./hub/Today";
 import MyBets from "./hub/MyBets";
 import MyStats from "./hub/MyStats";
@@ -24,6 +25,7 @@ const HUB = [
   { page: "bets", label: "My bets", Icon: Ticket },
   { page: "stats", label: "My stats", Icon: TrendingUp },
   { page: "parlay", label: "Parlay builder", Icon: Layers },
+  { page: "optimizer", label: "Picks optimizer", Icon: Sparkles },
 ];
 const SPORTS = HUB_SPORTS.map((s) => ({ page: s.id, label: s.label }));
 const LABEL = Object.fromEntries([...HUB, ...SPORTS].map((i) => [i.page, i.label]));
@@ -115,6 +117,7 @@ export default function Root() {
         {page("bets", <MyBets active={route.page === "bets"} />)}
         {page("stats", <MyStats active={route.page === "stats"} />)}
         {page("parlay", <ParlayBuilder active={route.page === "parlay"} navigate={navigate} />)}
+        {page("optimizer", <Optimizer active={route.page === "optimizer"} navigate={navigate} />)}
       </div>
       <Toasts /><DialogHost />
     </div>

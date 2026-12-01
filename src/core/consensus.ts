@@ -45,23 +45,27 @@ export function bookFair(matchCurrentOdds, e, rows, gl) {
 }
 
 /* Re-price one board row against the consensus. Keeps the model's own weight on its lean:
-   w = (calibrated - bookNoVig) / (raw - bookNoVig), the same CALIB_KEEP x disagreement weight the engine used. */
-export function applyConsensus(e, byBook, matchCurrentOdds) {
+   w = (calibrated - bookNoVig) / (raw - bookNoVig), the same CALIB_KEEP x disagreement weight the engine used.
+   anchor = false (2026-12-01, NHL and NFL): the consensus is computed and logged (fairP, fairBooks, fairBookKeys) but
+   the row keeps its own book's no-vig anchor. The consensus has shown no information over DraftKings' own no-vig in
+   NHL (-0.75 +/- 1.04 log-loss per 1,000 rows) or NFL (+0.26 +/- 0.95), only in NBA (+1.20 +/- 0.57), so it is only
+   the production anchor where it has earned it, and keeps being measured everywhere. consensusAnchored says which. */
+export function applyConsensus(e, byBook, matchCurrentOdds, anchor = true) {
   if (!e || e.odds == null || !OPP[e.side]) return e;
   const fairs = [], books = [];
   for (const [bk, p] of Object.entries(byBook)) {
     const f = bookFair(matchCurrentOdds, e, p.rows, p.gl);
     if (f != null) { fairs.push(f); books.push(bk); }
   }
-  if (fairs.length < CONSENSUS_MIN_BOOKS) return { ...e, fairP: null, fairBooks: fairs.length };
+  if (fairs.length < CONSENSUS_MIN_BOOKS) return { ...e, fairP: null, fairBooks: fairs.length, consensusAnchored: false };
   const fair = fairs.reduce((s, x) => s + x, 0) / fairs.length;
-  if (e.modelP == null || e.novig == null) return { ...e, fairP: fair, fairBooks: fairs.length };
+  if (!anchor || e.modelP == null || e.novig == null) return { ...e, fairP: fair, fairBooks: fairs.length, fairBookKeys: books, consensusAnchored: false };
   const raw = e.rawModelP;
   const w = raw != null && Math.abs(raw - e.novig) > 1e-6 ? clamp((e.modelP - e.novig) / (raw - e.novig), 0, 1) : 0;
   const modelP = clamp(fair + w * ((raw != null ? raw : fair) - fair), 0.001, 0.999);
   return {
     ...e,
     modelP, edge: modelP - e.novig, ev: evPerUnit(modelP, Number(e.odds)), fair: probToAmerican(modelP),
-    fairP: fair, fairBooks: fairs.length, fairBookKeys: books, bookModelP: e.modelP,
+    fairP: fair, fairBooks: fairs.length, fairBookKeys: books, bookModelP: e.modelP, consensusAnchored: true,
   };
 }

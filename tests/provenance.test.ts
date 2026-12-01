@@ -12,6 +12,15 @@ const nbaPolicy = {
   shadowKeep: null, shadowLabel: null, oneSided: new Set(["Double-Double"]), isLineType: () => false,
 };
 
+test("a consensus that was logged but not anchored is not the reference (NHL / NFL)", () => {
+  const e = { gamePk: "1", playerId: "9", type: "Shots on Goal", line: "2.5", side: "over", book: "draftkings", odds: -120, novig: 0.52, fairP: 0.55, consensusAnchored: false, rawModelP: 0.7, modelP: 0.52, devigged: true };
+  const a = annotateEntry(e, { policy: nhlPolicy, modelVersion: "nhl-v3.6-2026-12-01" });
+  assert.equal(a.refSource, "book-novig");
+  assert.equal(a.ref, 0.52);
+  assert.equal(a.effW, 0);
+  assert.equal(a.shadowP, +(0.52 + 0.08 * 0.18).toFixed(4));
+});
+
 test("consensus row at weight 0: market-only, shadow priced at ref + 0.08 x lean", () => {
   const e = { gamePk: "1", playerId: "9", type: "Shots on Goal", line: "2.5", side: "over", book: "draftkings", odds: -120, novig: 0.52, fairP: 0.55, rawModelP: 0.7, modelP: 0.55, devigged: true };
   const a = annotateEntry(e, { policy: nhlPolicy, modelVersion: "nhl-v3.5-2026-12-01", quoteAt: "2026-12-01T20:00:00Z", pricedAt: "2026-12-01T20:01:00Z" });

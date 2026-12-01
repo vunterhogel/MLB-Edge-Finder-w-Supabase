@@ -199,6 +199,7 @@ export function createStorage(prefix, MODEL_VERSION, DEFAULT_BOOK_OVERRIDES = {}
           effW: e.effW != null ? e.effW : null, validation: e.validation || null,
           shadowP: e.shadowP != null ? +Number(e.shadowP).toFixed(4) : null, shadowLabel: e.shadowLabel || null,
           cond: e.cond || null, settleRule: e.settleRule || null,
+          fairBookKeys: Array.isArray(e.fairBookKeys) && e.fairBookKeys.length ? e.fairBookKeys.join("|") : null,
           // settlement (filled later). actualStat = the sporting outcome; result = the sportsbook settlement
           settled: false,
           actualStat: null,

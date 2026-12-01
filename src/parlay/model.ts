@@ -26,7 +26,7 @@ const num = (v) => (v == null || v === "" || isNaN(Number(v)) ? null : Number(v)
 
 /* ---------------- legs ---------------- */
 // one shape for every leg, whichever source it came from. matchKey = "the same bet" across sources.
-function makeLeg(sport, x) {
+export function makeLeg(sport, x) {
   const matchKey = `${sport}|${x.gamePk}|${x.playerId || ""}|${x.type}|${x.line}|${x.side}`;
   return {
     poolId: matchKey, matchKey, sport,

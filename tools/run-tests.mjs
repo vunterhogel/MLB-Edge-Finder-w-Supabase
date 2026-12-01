@@ -12,13 +12,15 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));   // decodes spaces in the path ("Edge Finder")
 const filter = process.argv[2] || "";
 const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
-const files = walk(join(root, "tests")).filter((f) => f.endsWith(".test.ts") && f.includes(filter));
+// .test.mjs files are the shared probability engine's own tests (tests/probability), run against the vendored
+// source: "edge-finder-probability" resolves to src/vendor/probability.
+const files = walk(join(root, "tests")).filter((f) => /\.test\.m?[jt]s$/.test(f) && f.includes(filter));
 if (!files.length) { console.error(`No test files match "${filter}".`); process.exit(1); }
 
 const out = mkdtempSync(join(tmpdir(), "ef-tests-"));
 try {
-  await build({ entryPoints: files, bundle: true, platform: "node", format: "esm", outdir: out, outbase: root, logLevel: "error", sourcemap: "inline", jsx: "automatic", loader: { ".css": "empty" } });
-  const bundles = files.map((f) => join(out, relative(root, f)).replace(/\.ts$/, ".js"));
+  await build({ entryPoints: files, bundle: true, platform: "node", format: "esm", outdir: out, outbase: root, logLevel: "error", sourcemap: "inline", jsx: "automatic", loader: { ".css": "empty" }, alias: { "edge-finder-probability": join(root, "src/vendor/probability/index.ts") } });
+  const bundles = files.map((f) => join(out, relative(root, f)).replace(/\.m?[jt]s$/, ".js"));
   const r = spawnSync(process.execPath, ["--test", ...bundles], { stdio: "inherit" });
   process.exitCode = r.status ?? 1;
 } finally {

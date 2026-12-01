@@ -7,8 +7,8 @@ Established December 1, 2026 by the joint plan (Hunter, ChatGPT, Claude). This f
 | Sport | Engine version | Production probability | Model weight | Shadow policy | Status |
 |---|---|---|---|---|---|
 | NBA | `nba-v6.4-2026-11-30` (frozen) | Consensus + frozen v6.4 lean | Points 0.10, Assists 0.15, Steals 0.05, PRA 0.10, Reb+Ast 0.05, with the disagreement weight; all others 0 | None | Pre-registered prospective test; 12/22 is an evaluation checkpoint, not an automatic promotion |
-| NHL | `nhl-v3.5-2026-12-01` | Consensus where credible, else DK no-vig | 0 everywhere (unknown markets 0, labeled unvalidated) | v3.4 weights (0.08 skater props), logged as `shadowP` | Market-only |
-| NFL | `nfl-v4.4-2026-12-01` | Consensus where credible, else DK no-vig (Anytime TD: one-sided de-vig) | 0 everywhere | v4.3 weights (0.05-0.15), logged as `shadowP` | Market-only |
+| NHL | `nhl-v3.6-2026-12-01` | DK no-vig; the consensus is logged (`fairP`) but not the anchor | 0 everywhere (unknown markets 0, labeled unvalidated) | v3.4 weights (0.08 skater props), logged as `shadowP` | Market-only |
+| NFL | `nfl-v4.5-2026-12-01` | DK no-vig (Anytime TD: one-sided de-vig); the consensus is logged but not the anchor | 0 everywhere | v4.3 weights (0.05-0.15), logged as `shadowP` | Market-only |
 | MLB | unchanged | Legacy weights | Legacy | None | Legacy (off-season replay planned) |
 
 These rules hold throughout:
@@ -17,6 +17,14 @@ These rules hold throughout:
 - **A zero weight is not a filter.** It is the calibrated estimate for a lean with no demonstrated information.
 - **What "credible" consensus means.** At least 2 other books price both sides of the same line in the same Odds API call. That makes the consensus contemporaneous by construction.
 - **The NBA freeze.** No change may alter what the v6.4 engine produces while the frozen evaluation runs. `tests/nba-engine.test.ts` compares 42 outputs against a golden file.
+
+**Consensus as the anchor (2026-12-01).**
+
+- **Where it's the anchor:** NBA only. Its consensus carried information over DK no-vig: +1.20 ± 0.57 log-loss per 1,000 rows.
+- **Where it isn't:** NHL (−0.75 ± 1.04) and NFL (+0.26 ± 0.95). They stay anchored on DK's own no-vig, which matches the shared engine's source order.
+- **It keeps being measured everywhere.**
+  - Every row logs `fairP`, `fairBooks` and `fairBookKeys`, and `boardlog.py` scores consensus vs book.
+  - It becomes an anchor in NHL or NFL only through the same gate as a model weight.
 
 ## 2. Promotion gate for a model weight
 
@@ -55,7 +63,7 @@ Set by `src/core/provenance.ts` after the consensus step. Annotation never chang
 | Field | Meaning |
 |---|---|
 | `modelVersion` | Engine version that projected it |
-| `policy` | Probability policy id (`nba-v6.4-frozen`, `nhl-optionA-market`, `nfl-optionA-market`, `mlb-legacy`) |
+| `policy` | Probability policy id (`nba-v6.4-frozen`, `nhl-optionA-booknovig`, `nfl-optionA-booknovig`, `mlb-legacy`) |
 | `rawModelP` | The engine's own probability, before any market blending (research input, never a production probability) |
 | `novig` | Bet book's own two-sided no-vig, or one-sided power de-vig, or implied |
 | `fairP`, `fairBooks` | Consensus probability and book count, or null |
@@ -112,6 +120,7 @@ Cohort rules for evaluation:
   - `shadowLabel`
   - `cond`
   - `settleRule`
+  - `fairBookKeys` (the books in the consensus, `|`-separated)
 - **Older rows** have the new columns empty. Nothing is back-filled.
 
 **Snapshots** (`src/core/snapshots.ts`, new):
