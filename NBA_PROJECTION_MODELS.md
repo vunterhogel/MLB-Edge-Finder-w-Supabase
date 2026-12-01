@@ -387,6 +387,41 @@ On 2026-27 (not used for fitting), with the app-like signal for both, the log-li
 - CALIB_KEEP stays at the v5 fit until there are v6 rows to refit on.
 - Steals and blocks are still high for board players (selection: books post those props for high-rate defenders). The stronger shrink narrows the gap, and the fitted weights handle the rest.
 
+### v6.4 (nba-v6.4-2026-11-30): props conditional on playing, blowout minutes, rate calibration, weights refit
+
+Evidence: every v6-model board row 11/15-11/30 (17,700 rows) joined to hoopR box scores (957 player-games with actual minutes).
+
+1. **Props are projected as if he plays.** A player prop is void on a DNP, but the engine multiplied every listed player's minutes by an expected-availability factor: 0.85 for questionable or day-to-day, 0.95 for probable. That was a built-in under lean.
+   - Projected minutes ran 2.5-4% low for players who played, in both halves of the window.
+   - The strongest under leans carried the biggest minutes misses: actual/projected minutes 1.14 on rows leaning 15+ points under, 0.87 on rows leaning 15+ points over.
+   - Now: OUT 0, doubtful 0.9, everything else 1 (`propPlayFactor`). Starters-out counts for teammates still use the injury list.
+2. **Blowout minutes count half.** Games decided by 20+ points (from the game log's score) get half weight in the minutes average. On a mini-replay of the board players (hoopR 2026-27), minutes bias went +0.29 → +0.05 and MAE 4.058 → 4.036.
+3. **Per-minute rate calibration for prop players.** With actual minutes put back in, per-minute actual/projected was stable across both halves of the window:
+
+| Stat | First half (11/15-11/22) | Second half (11/23-11/30) | Rows | Factor |
+|---|---|---|---|---|
+| Steals | 0.897 | 0.868 | 231 | 0.92 |
+| Assists | 1.027 | 1.063 | 698 | 1.03 |
+| Blocks | 0.796 | 1.171 | 96 | 0.93 |
+
+   Points, rebounds and threes were about 1.00. Each factor is the observed ratio shrunk toward 1 by n/(n+100).
+4. **Weights refit** by information slope (reference: multi-book consensus where it exists, else DK no-vig). Pooled +0.045 ± 0.064.
+
+| Market | Slope | Weight |
+|---|---|---|
+| Assists | +0.46 ± 0.20 | 0.15 |
+| PRA | +0.26 ± 0.19 | 0.10 |
+| Points | +0.18 ± 0.18 | 0.10 |
+| Reb+Ast | +0.13 ± 0.20 | 0.05 |
+| Steals | +0.14 ± 0.50 | 0.05 |
+| Threes | −0.54 ± 0.22 | 0 |
+| Everything else | near 0 | 0 |
+
+   Threes point the wrong way, which needs a rebuild, not a weight; see the 11/30 review.
+5. **Board-log tag** now includes `status=` (the injury status), so the play factor can be checked against results.
+
+**Not changed:** consensus pricing (v6.3). On 11/20-11/30 the consensus beat DK's own no-vig on log-loss (0.6870 vs 0.6882), and its gap to DK predicted results (slope +1.98 ± 0.73).
+
 ### v6.3 (nba-v6.3-2026-11-19): priced against the market consensus (all sports)
 
 Until now, "fair" was DraftKings' own line with the vig removed. A book can never show an edge against its own price, so with the NBA weights at 0 every row came out at minus DK's cut (about -4%).

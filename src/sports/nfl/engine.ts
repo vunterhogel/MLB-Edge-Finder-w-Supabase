@@ -20,7 +20,7 @@ export function liveProbabilityOver(family, seed, params, currentTotal, line) {
 // for football yet, so every category starts at a conservative, uniform "trust the market a lot"
 // weight. Retune per-category from the Stats tab exactly the way MLB did — do NOT hand-tune
 // these from vibes; wait for graded volume.
-export const MODEL_VERSION = "nfl-v4.2-2026-11-19";   // v4.2: priced against the market consensus of other books (core/consensus.ts). v4.1: Anytime TD one-sided de-vig. Bump on every model change (part of every board-log id). v3: opponent positional matchups (nflverse weekly stats). v4: replay-fit priors / shrinkage / spreads, QB volume from starts
+export const MODEL_VERSION = "nfl-v4.3-2026-11-30";   // v4.3: props conditional on playing, weights refit. v4.2: priced against the market consensus of other books (core/consensus.ts). v4.1: Anytime TD one-sided de-vig. Bump on every model change (part of every board-log id). v3: opponent positional matchups (nflverse weekly stats). v4: replay-fit priors / shrinkage / spreads, QB volume from starts
 /* v4 (2026-11-12): every prior, shrink weight and spread refit by replaying the 2025 season week by week from
    nflverse box scores (inputs built only from earlier weeks, the way the page builds them; the app's own
    projections match the replay at a median ratio of 1.000) and checked on 2026 weeks 1-9 (held out).
@@ -30,21 +30,25 @@ export const MODEL_VERSION = "nfl-v4.2-2026-11-19";   // v4.2: priced against th
    v4 counts only starts (15+ attempts) and shrinks toward his last-season per-start average (3+ starts) or a
    30-attempt starter prior. See V4 below for every setting. */
 
+/* v4.3 (2026-11-30): weights set to the measured information in the model's lean, the method NBA and NHL use:
+   slope of (result - fair) on (raw - fair), clustered by player-game, fair = multi-book consensus where it
+   exists, else DK no-vig. All v4 rows 11/15-11/30 (2,500 rows): pooled +0.11 +/- 0.11, between-market
+   spread 0.10; Receiving Yards +0.27 +/- 0.25, Kicking Points +1.96 +/- 0.64 (41 rows), Receptions -0.13 +/- 0.24,
+   the rest within noise. Empirical-Bayes shrunk, rounded to 0.05. The 0.35-0.45 weights before had no measured
+   basis, and NFL flags lost 10% over 541 (11/22-11/30). Game lines: no measurement yet (16 games), set to the
+   pooled value. Refit weekly. */
 export const CALIB_KEEP = {
-  "Pass Yards": 0.45, "Pass TDs": 0.40, "Interceptions": 0.35, "Pass Completions": 0.45, "Pass Attempts": 0.45, "Longest Completion": 0.35,
-  "Rush Yards": 0.45, "Rush TDs": 0.35, "Longest Rush": 0.35,
-  "Receptions": 0.45, "Receiving Yards": 0.45, "Receiving TDs": 0.35, "Longest Reception": 0.35,
-  "Anytime TD": 0.35, "Kicking Points": 0.40, "Field Goals Made": 0.40, "Sacks": 0.35, "Def. Interceptions": 0.30,
-  // v2: game lines are EXPERIMENTAL. When market odds exist, buildGameLineEntries anchors the team
-  // means to the market total/spread, so any "edge" is only the NB shape (which can't see key
-  // numbers 3/7). Trust the market heavily until a real score model exists.
-  "Spread": 0.25, "Total": 0.25, "Moneyline": 0.25,
+  "Pass Yards": 0.10, "Pass TDs": 0.10, "Interceptions": 0.10, "Pass Completions": 0.10, "Pass Attempts": 0.10, "Longest Completion": 0.10,
+  "Rush Yards": 0.10, "Rush TDs": 0.10, "Longest Rush": 0.10,
+  "Receptions": 0.05, "Receiving Yards": 0.15, "Receiving TDs": 0.10, "Longest Reception": 0.10,
+  "Anytime TD": 0.10, "Kicking Points": 0.15, "Field Goals Made": 0.10, "Sacks": 0.10, "Def. Interceptions": 0.10,
+  "Spread": 0.10, "Total": 0.10, "Moneyline": 0.10,
 };
 export const EXPERIMENTAL_TYPES = new Set(["Spread", "Total", "Moneyline", "Longest Completion", "Longest Rush", "Longest Reception", "Kicking Points", "Field Goals Made", "Sacks", "Def. Interceptions"]);
 // 2026-11-16: Anytime TD is one-sided (Yes only), so its posted price still carries the hold. Power de-vig
 // (core/math oneSidedFair), gamma fitted on the board logs (256 settled ATD rows: hit 0.865x implied -> gamma 1.12).
 export const ONE_SIDED_GAMMA = { "Anytime TD": 1.12 };
-export const CALIB_KEEP_DEFAULT = 0.5;
+export const CALIB_KEEP_DEFAULT = 0.1;
 export function keepFor(type) { return (type != null && CALIB_KEEP[type] != null) ? CALIB_KEEP[type] : CALIB_KEEP_DEFAULT; }
 export function calibrateToMarket(p, market, type) { return (p == null || market == null) ? p : clamp(market + keepFor(type) * (p - market), 0.001, 0.999); }
 
@@ -246,6 +250,15 @@ export function calculateInjuryAvailability(status) {
   if (status === "QUESTIONABLE") return 0.85;                                        // light shrink
   return 1;
 }
+/* v4.3 (2026-11-30): a player prop is void if he doesn't play, so his own prop projections are CONDITIONAL on
+   playing: questionable -> 1, doubtful -> 0.9 (a doubtful player who suits up may be limited). The expected
+   availability above stays for anything that isn't his own prop. Same fix as NBA v6.4, where the expected factor
+   was a built-in under lean (projected minutes 2.5-4% low for players who played). */
+export function propPlayFactor(status) {
+  if (status === "OUT" || status === "IR" || status === "SUSPENDED") return 0;
+  if (status === "DOUBTFUL") return 0.9;
+  return 1;
+}
 
 // -------- rest/travel adjustment (doc §4, NEW vs MLB — no baseball analog) --------
 export function calculateRestAdjustment(ctx) {
@@ -302,7 +315,7 @@ export function projectQB(ctx, type, line) {
   const oppYpc = v3 ? mYpc : oppPass;
   const oppTd = mTd != null ? mTd : calculateOppDefenseAdjustment(ctx.oppPassTdAllowed, ctx.lgPassTdAllowed);
   const oppInt = mInt != null ? mInt : calculateOppDefenseAdjustment(ctx.oppDefTakeaways, ctx.lgDefTakeaways, 0.8, 1.25);
-  const avail = calculateInjuryAvailability(ctx.injuryStatus);
+  const avail = propPlayFactor(ctx.injuryStatus); // v4.3: conditional on playing
   const rest = calculateRestAdjustment(ctx);
   const env = teamEnv(ctx, V4.env.passAtt);
   const passAtt = base.passAtt * gs * rest * avail * env;
@@ -362,7 +375,7 @@ export function projectRB(ctx, type, line) {
   const oppRunTd = mRushTd != null ? mRushTd : clamp(calculateOppDefenseAdjustment(ctx.oppRushTdAllowed, ctx.lgRushTdAllowed), 0.75, 1.35);
   const oppCatch = mCatch != null ? mCatch : 1;
   const oppPass = mYpt != null ? mYpt : calculateOppDefenseAdjustment(ctx.oppPassYdsAllowedToRB, ctx.lgPassYdsAllowedToRB);
-  const avail = calculateInjuryAvailability(ctx.injuryStatus);
+  const avail = propPlayFactor(ctx.injuryStatus); // v4.3: conditional on playing
   const rest = calculateRestAdjustment(ctx);
   const rushAtt = base.rushAtt * gsRush * wxRush * rest * avail * (ctx.touchShareMult || 1);
   const rushYds = rushAtt * base.ypc * oppRun;
@@ -416,7 +429,7 @@ export function projectWR(ctx, type, line) {
   const oppCatch = mCatch != null ? mCatch : 1;
   const oppYds = mYpt != null ? mYpt : calculateOppDefenseAdjustment(ctx.oppPassYdsAllowedToPos, ctx.lgPassYdsAllowedToPos);
   const oppTd = mTd != null ? mTd : calculateOppDefenseAdjustment(ctx.oppPassTdAllowedToPos, ctx.lgPassTdAllowedToPos);
-  const avail = calculateInjuryAvailability(ctx.injuryStatus);
+  const avail = propPlayFactor(ctx.injuryStatus); // v4.3: conditional on playing
   const rest = calculateRestAdjustment(ctx);
   const targets = base.targets * gs * rest * avail * (ctx.injuredTeammateBoost || 1) * teamEnv(ctx, V4.env.targets); // a hurt WR1 bumps WR2/3 target share
   const rec = targets * base.catchRate * oppCatch;
@@ -448,7 +461,7 @@ export function qbRushTdMean(ctx) {
   const s = ctx.season || {};
   const prior = priorRate(ctx, "rushTd", "g", QB_RUSH_TD_PRIOR_PER_G, V4.td.kQb);
   const obs = s.g ? (s.rushTd || 0) / s.g : prior;
-  return shrinkValue(obs, s.g || 0, prior, V4.td.kQb) * calculateInjuryAvailability(ctx.injuryStatus) * teamEnv(ctx, V4.env.qbRushTd);
+  return shrinkValue(obs, s.g || 0, prior, V4.td.kQb) * propPlayFactor(ctx.injuryStatus) * teamEnv(ctx, V4.env.qbRushTd);
 }
 export function projectAnytimeTD(ctx) {
   let pNoRush = 1, pNoRec = 1, pNoPass = 1;

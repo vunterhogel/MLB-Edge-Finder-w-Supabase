@@ -130,7 +130,12 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   const inflight = useRef(new Set());
 
   // The board log lives in IndexedDB and loads async: read it once it is ready.
-  useEffect(() => { boardLogReady.then((rows) => setLogRows(rows)); }, []);
+  // the Model tab reads the stored board log directly: current on open, and live as anything settles or appends
+  useEffect(() => {
+    boardLogReady.then(() => setLogRows(loadBoardLog()));
+    return sport.storage.onBoardLogChange ? sport.storage.onBoardLogChange((rows) => setLogRows(rows)) : undefined;
+  }, []);
+  useEffect(() => { if (tab === "log") boardLogReady.then(() => setLogRows(loadBoardLog())); }, [tab]);
   useEffect(() => { if (credits != null) { try { localStorage.setItem(LS_CREDITS, String(credits)); } catch { /* ignore */ } } }, [credits]);
   useEffect(() => { setLiveCredits(credits); }, [credits]);
   async function refreshCredits() { try { const ev = await fetchOddsEvents(); if (ev.remaining != null) setCredits(ev.remaining); } catch { /* ignore */ } }

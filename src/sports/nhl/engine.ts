@@ -8,7 +8,7 @@
 import { clamp, evPerUnit, impliedProb, negativeBinomialProbabilityOver, noVigProb, poiCdf, poiPmf, probToAmerican } from "../../core/math";
 import { LG, PRIOR, PRIOR_SEASON_MAX, PRIOR_SEASON_WEIGHT, SHRINK_G } from "./config";
 
-export const MODEL_VERSION = "nhl-v3.3-2026-11-19";   // v3.3: priced against the market consensus of other books (core/consensus.ts)   // v3.1: calibration weights refit on v3 board logs
+export const MODEL_VERSION = "nhl-v3.4-2026-11-30";   // v3.4: weights refit on all v3 rows. v3.3:   // v3.3: priced against the market consensus of other books (core/consensus.ts)   // v3.1: calibration weights refit on v3 board logs
 /* v3 (2026-11-12): skater base rates rebuilt. v2 shrank every skater's per-game rates 25-30 games toward a league-average forward /
    defenseman, so the players books post props on (top six, power play) were projected 15-30% low on points
    and assists and nearly every flag was an under. v3 projects ice time from recent games, works in per-60
@@ -43,7 +43,11 @@ export const REG_SHARE = 0.97;          // share of a team's goals scored in reg
    rows): Points +0.47 +/- 0.38, Assists +0.56 +/- 0.42, SOG +0.19 +/- 0.37; pooled skater props +0.39 +/- 0.22.
    Shrunk to the pooled value (empirical Bayes, no between-market spread detected) -> 0.40 for skater props.
    Saves -1.1 +/- 1.1 (87 rows) -> 0; game lines 45 games each, slopes negative -> 0. Refit weekly. */
-export const CALIB_KEEP = { "Shots on Goal": 0.40, "Points": 0.40, "Goals": 0.40, "Assists": 0.40, "Power Play Points": 0.40, "Saves": 0.00, "Moneyline": 0.00, "Puck Line": 0.00, "Total": 0.00 };
+/* v3.4 (2026-11-30): refit on all v3 rows 11/12-11/30 (8,170 rows; reference = multi-book consensus where it
+   exists, else DK no-vig). 11/21-11/30 alone: Points -0.66 +/- 0.46, Assists -0.63 +/- 0.47, SOG +0.46 +/- 0.46.
+   Whole window: Points -0.02 +/- 0.29, Assists -0.02 +/- 0.31, SOG +0.34 +/- 0.28, pooled +0.08 +/- 0.17, no
+   between-market spread -> 0.08 for skater props (v3.2's 0.40 rested on the first week alone). Saves 0. */
+export const CALIB_KEEP = { "Shots on Goal": 0.08, "Points": 0.08, "Goals": 0.08, "Assists": 0.08, "Power Play Points": 0.08, "Saves": 0.00, "Moneyline": 0.00, "Puck Line": 0.00, "Total": 0.00 };
 export const keepFor = (t) => (CALIB_KEEP[t] != null ? CALIB_KEEP[t] : 0.4);
 export const calibrateToMarket = (p, market, type) => (p == null || market == null ? p : clamp(market + keepFor(type) * (p - market), 0.001, 0.999));
 

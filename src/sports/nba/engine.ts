@@ -13,7 +13,7 @@ export function probabilityOver(family, line, side, seed, params) {
 // per-market calibration: DAY-1 PRIOR. No settled-bet history for basketball yet, so every
 // category starts at a conservative, uniform "trust the market a lot" weight — same posture
 // NFL launched with. Retune per-category from the Stats tab; don't hand-tune from vibes.
-export const MODEL_VERSION = "nba-v6.3-2026-11-19";   // v6.3: priced against the market consensus of other books (core/consensus.ts). v6.2: weights = measured information of the model lean (all 0 for now). v6.1: calibration refit (one-sided de-vig, disagreement-aware weights, OUT not priced). Bump on every model change (part of every board-log id). v3: opponent defense by position + real pace (matchups.ts). v4: role/minutes model, fitted spreads, points shape. v5: role settings refit on two seasons (bench minutes), DD/TD sim refit, fitted CALIB_KEEP. v6: starter signal = started his last game (+ depth-chart spot starters), role settings refit on that signal, steals/blocks shrink
+export const MODEL_VERSION = "nba-v6.4-2026-11-30";   // v6.4: props conditional on playing, blowout minutes half weight, stl/blk/ast rate calibration, weights refit. v6.3: priced against the market consensus of other books (core/consensus.ts). v6.2: weights = measured information of the model lean (all 0 for now). v6.1: calibration refit (one-sided de-vig, disagreement-aware weights, OUT not priced). Bump on every model change (part of every board-log id). v3: opponent defense by position + real pace (matchups.ts). v4: role/minutes model, fitted spreads, points shape. v5: role settings refit on two seasons (bench minutes), DD/TD sim refit, fitted CALIB_KEEP. v6: starter signal = started his last game (+ depth-chart spot starters), role settings refit on that signal, steals/blocks shrink
 
 /* v5: fitted on the 10/28-11/11 board logs (21.4k prop rows, 110 games), using v5's own probabilities for those
    games: the weight on the model that best predicts results by log-loss, rounded to 0.05. 0 = the model's lean
@@ -44,9 +44,15 @@ export const MODEL_VERSION = "nba-v6.3-2026-11-19";   // v6.3: priced against th
    straight into the flags: 306 of 317 tracked v6.1 bets were unders. */
 export const CALIB_TAU = 0.08;
 export const ONE_SIDED_GAMMA = { "Double-Double": 1.20, "Triple-Double": 1.32 };
+/* v6.4 (2026-11-30) refit, same method, on every v6-model row 11/15-11/30 (17,700 rows; reference = the
+   multi-book consensus where it exists, else DK no-vig): pooled +0.045 +/- 0.064, between-market spread 0.13.
+   Assists +0.46 +/- 0.20, PRA +0.26 +/- 0.19, Points +0.18 +/- 0.18, Reb+Ast +0.13 +/- 0.20, Steals +0.14 +/- 0.50,
+   Threes -0.54 +/- 0.22 (the lean points the wrong way: planned rebuild of the threes probability), the rest
+   near 0. Empirical-Bayes shrunk, rounded to 0.05. These came from probabilities with the availability bug in
+   them (fixed in v6.4), so refit after a week of v6.4 rows. */
 export const CALIB_KEEP = {
-  "Points": 0.00, "Rebounds": 0.00, "Assists": 0.00, "Three-Pointers Made": 0.00, "Steals": 0.00, "Blocks": 0.00, "Turnovers": 0.00,
-  "Pts+Reb+Ast": 0.00, "Pts+Reb": 0.00, "Pts+Ast": 0.00, "Reb+Ast": 0.00, "Blocks+Steals": 0.00,
+  "Points": 0.10, "Rebounds": 0.00, "Assists": 0.15, "Three-Pointers Made": 0.00, "Steals": 0.05, "Blocks": 0.00, "Turnovers": 0.00,
+  "Pts+Reb+Ast": 0.10, "Pts+Reb": 0.00, "Pts+Ast": 0.00, "Reb+Ast": 0.05, "Blocks+Steals": 0.00,
   "Double-Double": 0.00, "Triple-Double": 0.00, "Spread": 0.00, "Total": 0.00, "Moneyline": 0.00,
 };
 export const CALIB_KEEP_DEFAULT = 0.0;
@@ -122,6 +128,14 @@ export const V4 = {
   // per regular starter OUT tonight beyond how many were missing in the games his numbers came from:
   // teammates' minutes, and pts/ast/3PM/TO per minute (missBase: assumed count when a game's isn't known)
   perStarterOut: { minutes: 0.06, usage: 0.04 }, missBase: 0.5, // usage v5: 0.02
+  blowoutMargin: 20, blowoutWeight: 0.5, // v6.4: minutes from 20+ point games count half
+  /* v6.4: per-minute rate calibration for the players the books post props on. On the v6 board logs, with actual
+     minutes put back in (hoopR), per-minute actual / projected was stable across both halves of 11/15-11/30:
+     steals 0.897 / 0.868 (231 rows), assists 1.027 / 1.063 (698), blocks 0.796 / 1.171 (96, noisy); points,
+     rebounds and threes ~1.00. Books post steals / blocks props on high-rate defenders whose rates regress harder
+     than the position shrink allows, and assist props on rising playmakers. Each factor is the observed ratio
+     shrunk toward 1 by n / (n + 100 rows). Refit as rows build up. */
+  rateCalib: { stl: 0.92, blk: 0.93, ast: 1.03 },
 };
 // v6 starter signal: did he start his most recent game with a known flag (hoopR box scores); no flagged game
 // this season -> last season's start share; neither -> the depth chart; nothing at all -> null (neutral)
@@ -165,6 +179,26 @@ export function calculateInjuryAvailability(status) {
   if (s === "PROBABLE") return 0.95;
   return 1;
 }
+/* v6.4: a player prop is void if he doesn't play, so its projection must be CONDITIONAL on playing. Through v6.3
+   the expected-availability factor above (0.85 questionable / day-to-day, 0.95 probable) scaled the minutes of
+   every listed player, a built-in under lean: on the v6 board logs (11/15-11/30, 957 player-games, hoopR box
+   scores) projected minutes ran 2.5-4% below actual for players who played, both halves of the window, and the
+   strongest under leans had the largest minutes misses (actual / projected minutes 1.14 on rows leaning 15+ points
+   under). Statuses still matter for teammates (starters out) and for game lines; for the player's own props only
+   a small restriction remains for doubtful players who do suit up. The status is logged in the board-log tag. */
+export function propPlayFactor(status) {
+  const s = String(status || "").toUpperCase();
+  if (s === "OUT" || s === "SUSPENDED" || s === "INJURED_RESERVE") return 0;
+  if (s === "DOUBTFUL") return 0.9;
+  return 1;
+}
+// v6.4: minutes from a blowout (final margin 20+) say little about his normal role (starters sit the 4th quarter),
+// so they count at half weight in the minutes average. Mini-replay on the v6 board players (hoopR 2026-27, 957
+// player-games): bias +0.29 -> +0.05 min, MAE 4.058 -> 4.036 (2-game half-life, 0.5-game prior).
+export function gameMargin(score) {
+  const m = String(score || "").match(/(\d+)\D+(\d+)/);
+  return m ? Math.abs(Number(m[1]) - Number(m[2])) : null;
+}
 
 /* ctx.hist = { cur, prior, prior2 } regular-season rows (minutes > 0), newest first: { min, pts, reb, ast,
    fg3m, stl, blk, tov, team?, starter? } (team / starter come from the hoopR box scores; null = unknown,
@@ -185,7 +219,8 @@ export function playerRoleRates(ctx) {
   for (let i = 0; i < cur.length; i++) {
     const x = cur[i], own = x.team == null || team == null || Number(x.team) === team, tw = own ? 1 : V4.teamChange;
     if (own) { const q = x.miss != null ? x.miss : V4.missBase, a = Math.pow(0.5, i / V4.minHalfLife), b = Math.pow(0.5, i / V4.rateHalfLife); qW += a; qS += a * q; qrW += b; qrS += b * q; }
-    const w = Math.pow(0.5, i / V4.minHalfLife) * tw; wS += w; mS += w * x.min;
+    const mg = gameMargin(x.score), bw = mg != null && mg >= V4.blowoutMargin ? V4.blowoutWeight : 1;
+    const w = Math.pow(0.5, i / V4.minHalfLife) * tw * bw; wS += w; mS += w * x.min;
     if (x.starter != null) { sW += w; sS += w * (x.starter ? 1 : 0); }
     const wr = Math.pow(0.5, i / V4.rateHalfLife) * tw; rW += wr; rMin += wr * x.min; for (const k of RATE_KEYS) st[k] += wr * (x[k] || 0);
   }
@@ -210,7 +245,7 @@ export function playerRoleRates(ctx) {
     const r36 = den ? ((st[k] + pr * kpr * pMpg) / den) * 36 : pp[`${k}36`];
     const n = rMin + pMin * priorW; // minutes actually seen
     const sk = V4.posShrinkBy[k] != null ? V4.posShrinkBy[k] : V4.posShrinkMin;
-    rates[`${k}36`] = (r36 * n + pp[`${k}36`] * sk) / (n + sk);
+    rates[`${k}36`] = ((r36 * n + pp[`${k}36`] * sk) / (n + sk)) * (V4.rateCalib[k] != null ? V4.rateCalib[k] : 1);
   }
   const kq = kp + V4.roleGames;
   const missMin = (qS + kq * V4.missBase) / (qW + kq), missRate = (qrS + kpr * V4.missBase) / (qrW + kpr || 1);
@@ -231,7 +266,7 @@ function probFor(t, line, seed) {
 export function playerMeans(ctx) {
   const base = playerRoleRates(ctx);
   const pace = ctx && ctx.mx && Number.isFinite(ctx.mx.pace) ? clamp(ctx.mx.pace, 0.92, 1.08) : 1;
-  const avail = calculateInjuryAvailability(ctx.injuryStatus);
+  const avail = propPlayFactor(ctx.injuryStatus); // v6.4: conditional on playing (props void on a DNP)
   const out = ctx.startersOut || 0;
   const minBoost = Math.max(0.5, 1 + V4.perStarterOut.minutes * (out - base.missMin)), usage = Math.max(0.5, 1 + V4.perStarterOut.usage * (out - base.missRate));
   const or = (v) => (v != null ? v : 1);
@@ -256,7 +291,7 @@ export function projectPlayer(ctx, type, line) {
   const um = [["starters out: usage", usage]];
   const baseStr = `${base.minutes0.toFixed(1)} min base (recent ${base.minutesBase.toFixed(1)}${base.shift ? `, role ${base.shift > 0 ? "+" : ""}${base.shift.toFixed(1)}` : ""}${base.spot ? `, spot starter +${base.spot}` : ""}${base.teamChange ? ", new team" : ""}) · ${base.curGames} gm this season + ${base.priorLabel === "none" ? "no prior season" : `${base.priorGames} gm ${base.priorLabel}`}`;
   // board-log tag (v6): the minutes and starter inputs behind this row, so a bad projection can be traced to its input
-  const logTag = `min=${minutes.toFixed(1)};start=${base.startSig.v == null ? "?" : base.startSig.v}(${base.startSig.src});spot=${base.spot ? 1 : 0};out=${out}`;
+  const logTag = `min=${minutes.toFixed(1)};start=${base.startSig.v == null ? "?" : base.startSig.v}(${base.startSig.src});spot=${base.spot ? 1 : 0};out=${out};status=${ctx.injuryStatus || "-"}`;
   const sg = (k, mean) => ({ fam: "sg", mean, phi: SG[k].phi, shift: SG[k].shift });
   const nb = (k, mean) => ({ fam: "nb", mean, phi: NB_PHI[k] });
   const single = {

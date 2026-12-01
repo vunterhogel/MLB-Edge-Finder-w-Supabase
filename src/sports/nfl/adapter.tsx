@@ -4,7 +4,7 @@
 import { loadMatchupData, matchupInputs } from "./matchups";
 import { ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, HOME_FIELD_MULT, LG_PPG, ODDS_SPORT, ODDS_SPORT_PRESEASON, ODDS_TESTING_LIMIT, STADIUMS, SIGNAL_RULES, isLineType, matchesQuery } from "./config";
 import { GAMELOG_ROWS, ESPN_WEB, TREND_PROPS, actualFor, buildGameLineEntries, buildTrendCard, fetchAthleteGamelog, fetchDepthChart, fetchEventOdds, fetchGameSummary, fetchLongCmpForEventTrySeasons, fetchOddsEvents, fetchRoster, fetchScheduleByDate, fetchStandings, fetchTeamStats, fetchWeather, gradeLine, jget, matchCurrentOdds, matchEvent, normName, parseEventOdds, parseGameOdds, searchPlayers, trendValueForGame } from "./data";
-import { MODEL_VERSION, calculateInjuryAvailability, evalBet, gameProbs, projectProp } from "./engine";
+import { MODEL_VERSION, propPlayFactor, evalBet, gameProbs, projectProp } from "./engine";
 import { analysisCtx, featuredFromRosterAndDepth, playerCtx, posKey, propsForKind, propsForPos, rosterSpot } from "./context";
 import { createStorage } from "../../core/storage";
 import { clamp, gradeBet } from "../../core/math";
@@ -259,7 +259,7 @@ function playerView({ profile, spot, detail }) {
         title: "MODEL CONTEXT", note: "inputs the projection uses for this game",
         grid: [["spread", ctx.teamSpread != null ? n1(ctx.teamSpread) : "—", "sky"], ["implied pts", ctx.impliedTeamPts != null ? n1(ctx.impliedTeamPts) : "—", "sky"],
           ["opp pass yds/g", oppDef != null ? n1(oppDef) : "—"], ["opp rush yds/g", ctx.oppRushYdsAllowed != null ? n1(ctx.oppRushYdsAllowed) : "—"],
-          ["availability", mult(calculateInjuryAvailability(ctx.injuryStatus))], ["goal-line share", mult(ctx.goalLineShareMult)],
+          ["availability (if he plays)", mult(propPlayFactor(ctx.injuryStatus))], ["goal-line share", mult(ctx.goalLineShareMult)],
           ["short week", ctx.shortWeek ? "yes" : "no"], ["prior season", ctx.priorSeason ? "in base" : "none"]],
       },
     ],

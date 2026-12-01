@@ -310,3 +310,9 @@ is what lets it get tuned the same way MLB's did.
 ## v4.1 (nfl-v4.1-2026-11-16): Anytime TD de-vig
 
 Anytime TD is one-sided (DK posts only "Yes"), so its posted price still carried the hold, and the model was being calibrated toward a number that was too high. On 256 settled ATD board rows, players scored at 0.865× the posted implied probability. The fair price is now implied^1.12 (power de-vig, core/math oneSidedFair). The sample is small, so refit as NFL rows build up. Nothing else changed; calibration weights stay until there are enough v4 rows to refit.
+
+## v4.3 (nfl-v4.3-2026-11-30): props conditional on playing, weights refit
+
+- **Props conditional on playing.** A prop is void on a DNP, so his own prop projections no longer scale by expected availability: questionable 0.85 → 1, doubtful 0.30 → 0.9, OUT 0. `propPlayFactor` in engine.ts; the analysis view shows it.
+- **Weights set to the measured information slope**, the NBA and NHL method. All v4 rows 11/15-11/30, about 2,500 rows: pooled +0.11 ± 0.11. Receiving Yards +0.27 ± 0.25 → 0.15; Kicking Points +1.96 ± 0.64 (41 rows) → 0.15; Receptions −0.13 ± 0.24 → 0.05; everything else 0.10. The 0.35-0.45 weights before had no measured basis, and NFL flags lost 10% over 541 bets, 11/22-11/30.
+- **Biases seen on 16 games, not yet corrected** (too few games). Actual/projected: Receiving Yards 1.16, Receptions 1.06, Field Goals Made 1.13, Pass TDs 0.77. These need the nflverse replay (see the 11/30 review).

@@ -113,13 +113,21 @@ export function createStorage(prefix, MODEL_VERSION, DEFAULT_BOOK_OVERRIDES = {}
   function loadBoardLog() {
     return boardLogCache;
   }
+  // Pages that show the log (each sport's Model tab, the hub) subscribe here, so a settle or append done from
+  // anywhere (the Today page, another tab of the app) shows up without pulling odds first. 2026-11-30: the
+  // Model tab used to keep the copy it got when it first opened, so it looked empty or stale until an odds pull.
+  const boardLogListeners = new Set();
+  function onBoardLogChange(fn) { boardLogListeners.add(fn); return () => boardLogListeners.delete(fn); }
+  function emitBoardLog() { for (const fn of boardLogListeners) { try { fn(boardLogCache); } catch { /* a listener's error never blocks a save */ } } }
+  boardLogReady.then(() => emitBoardLog());
   function saveBoardLog(log) {
     boardLogCache = log;
+    emitBoardLog();
     idbSet(BOARD_DB_KEY, log)
       .then(() => { boardLogSaveError = null; })
       .catch((err) => { boardLogSaveError = `Board log save FAILED: ${String((err && err.message) || err)}`; });
   }
-  function resetBoardLogCache() { boardLogCache = []; }
+  function resetBoardLogCache() { boardLogCache = []; emitBoardLog(); }
   function getBoardLogSaveError() {
     return boardLogSaveError;
   }
@@ -224,5 +232,5 @@ export function createStorage(prefix, MODEL_VERSION, DEFAULT_BOOK_OVERRIDES = {}
     if (changed) saveBoardLog(updated);
   }
 
-  return { MODEL_VERSION, LS_BETS, LS_CREDITS, LS_BOARD_LOG, BOARD_DB_KEY, loadBets, saveBets, loadCredits, loadShowCoverage, saveShowCoverage, loadBookOverrides, saveBookOverrides, idbDel, boardLogReady, loadBoardLog, saveBoardLog, resetBoardLogCache, getBoardLogSaveError, appendBoardLog, settleBoardLog };
+  return { MODEL_VERSION, LS_BETS, LS_CREDITS, LS_BOARD_LOG, BOARD_DB_KEY, loadBets, saveBets, loadCredits, loadShowCoverage, saveShowCoverage, loadBookOverrides, saveBookOverrides, idbDel, boardLogReady, loadBoardLog, saveBoardLog, onBoardLogChange, resetBoardLogCache, getBoardLogSaveError, appendBoardLog, settleBoardLog };
 }
