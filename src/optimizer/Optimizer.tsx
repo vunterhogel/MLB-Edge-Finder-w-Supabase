@@ -244,7 +244,10 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
     const bySport = new Map<string, string[]>();
     for (const g of fresh.games) { const id = g.sport.toLowerCase(); bySport.set(id, [...(bySport.get(id) || []), g.gamePk]); }
     const [first] = [...bySport.keys()];
-    for (const [id, pks] of bySport) requestPull(id, todayYmd(), pks);
+    // the market types each game's stale picks need, so a combo pick isn't treated as refreshed by a core-stats auto pull
+    const types: Record<string, string[]> = {};
+    for (const r of stale) (types[r.pick.gamePk] = types[r.pick.gamePk] || []).push(r.pick.market);
+    for (const [id, pks] of bySport) requestPull(id, todayYmd(), pks, types);
     toast(bySport.size > 1 ? `Refresh requests are waiting on ${[...bySport.keys()].map((k) => SPORT_LABELS[k]).join(" and ")}. Opening ${SPORT_LABELS[first!]} first.` : `Opening the ${SPORT_LABELS[first!]} board to refresh.`);
     navigate(first!, "board");
   }

@@ -240,6 +240,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   }
 
   /* ---- odds fetch for one game -> board entries. Returns an error message, or null when it worked. ---- */
+  const autoTypesRef = useRef({});   // pk -> market types the last automatic pull priced (none: last price was manual)
   // the books one pull asks for: the primary book, any per-market override books, and the consensus books
   // (core/consensus.ts): up to 10 books per call costs the same credits as one
   function pullBooks() {
@@ -249,7 +250,10 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   }
   // price one game's odds response (from a manual pull, or an automatic one: core/autopull.ts) and put it on the
   // board; recordOnly stores the snapshots only (an automatic pull from a game that has since started)
-  function priceOdds(g, d, resData, booksNeeded, validOverrides, consBooks, { pricedAt, recordOnly }) {
+  // merge: an automatic pull covers the core stat lines only (supabase odds-collector, markets.json "auto"), so the
+  // board keeps its earlier plays of any market type the pull didn't bring back (combos, rare markets), each with
+  // its own older price time
+  function priceOdds(g, d, resData, booksNeeded, validOverrides, consBooks, { pricedAt, recordOnly, merge = false }) {
     const allBms = (resData && resData.bookmakers) || [];
     const dataFor = (keys) => ({ ...resData, bookmakers: allBms.filter((b) => keys.includes(b.key)) });
     const data = dataFor(booksNeeded);
@@ -297,7 +301,10 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     const hrUsedBook = (rows.find((r) => r.type === meta.diagnosticsType) || {}).srcBook || null;
     const hrFellBack = !!(hrOverrideBook && hrUsedBook === hrOverrideBook);
     setCoverage((c) => ({ ...c, [g.pk]: { game: `${g.away}@${g.home}`, book, returned, matched, rawKeys: dbg.rawKeys, hasHR: dbg.hasHR, hrSample: dbg.hrSample, books: dbg.books, usedBook: dbg.usedBook, hrUsedBook, hrFellBack, hrOverrideAvailable: hrDbg ? hrDbg.hasHR : null, statcast: d.statcastCoverage || (d.statcast && d.statcast.verification) } }));
-    setBoard((b) => ({ ...b, [g.pk]: entries }));
+    const types = new Set(entries.map((e) => e.type));
+    setBoard((b) => ({ ...b, [g.pk]: merge ? [...entries, ...(b[g.pk] || []).filter((e) => !types.has(e.type))] : entries }));
+    // which market types the game's latest prices cover: an automatic pull only some, a manual pull all of them
+    if (merge) autoTypesRef.current[g.pk] = types; else delete autoTypesRef.current[g.pk];
     setPulledAt((p) => ({ ...p, [g.pk]: pricedAt }));
     return entries.length;
   }
@@ -388,7 +395,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
         if (forBoard) {
           const d = await loadDetail(g);
           if (!d) continue;
-          priceOdds(g, d, data, booksNeeded, validOverrides, consBooks, { pricedAt: p.capturedAt, recordOnly: started });
+          priceOdds(g, d, data, booksNeeded, validOverrides, consBooks, { pricedAt: p.capturedAt, recordOnly: started, merge: true });
           if (!started) { latest[g.pk] = p.capturedAt; updated.add(String(g.pk)); last = p.capturedAt; }
         }
         applyBetLines(g, data, p, bets);
@@ -429,7 +436,9 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     void (async () => {
       const fresh = await syncServerPulls();
       const recent = (pk) => pulledAt[pk] && Date.now() - Date.parse(pulledAt[pk]) < 30 * 60000;
-      const list = games.filter((g) => req.pks.includes(String(g.pk)) && !g.manual && g.status !== "FINAL" && !fresh.has(String(g.pk)) && !recent(g.pk));
+      // the automatic pull covers only core stat lines: a pick in another market (a combo, say) still needs a manual pull
+      const covers = (pk) => { const need = (req.types && req.types[String(pk)]) || [], got = autoTypesRef.current[pk]; return !got || need.every((t) => got.has(t)); };
+      const list = games.filter((g) => req.pks.includes(String(g.pk)) && !g.manual && g.status !== "FINAL" && !((fresh.has(String(g.pk)) || recent(g.pk)) && covers(g.pk)));
       if (!list.length) { toast(fresh.size ? `Updated ${fresh.size} game${fresh.size === 1 ? "" : "s"} from the automatic pre-game pull. No credits used.` : "Those games were priced in the last 30 minutes."); return; }
       const each = pullCost || 9;
       confirmDialog({

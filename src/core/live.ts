@@ -41,7 +41,8 @@ export function useLive() { return useSyncExternalStore((f) => { subs.add(f); re
 // a request from another page (the Picks optimizer) to re-pull some of today's games on a sport's board. The
 // sport page picks it up the next time it is opened and asks before spending credits.
 const pullRequests = {};   // sport id -> { date, pks: string[] }
-export function requestPull(id, date, pks) { pullRequests[id] = { date, pks: [...new Set(pks.map(String))] }; bump(); }
+// types: pk -> the market types the requester needs fresh (an automatic pull covers only the core stat lines)
+export function requestPull(id, date, pks, types = {}) { pullRequests[id] = { date, pks: [...new Set(pks.map(String))], types }; bump(); }
 export function takePullRequest(id) { const r = pullRequests[id] || null; delete pullRequests[id]; return r; }
 export const peekPullRequest = (id) => pullRequests[id] || null;
 

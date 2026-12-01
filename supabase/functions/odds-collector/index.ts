@@ -4,8 +4,9 @@
 //   1. lists the next few hours of games for each sport (The Odds API events endpoint, no credits)
 //   2. plans which games are due an "open" (about 3 h before) or "close" (about 30 min before) pull, within the
 //      monthly credit cap (plan.ts)
-//   3. pulls each due game exactly the way the app's own odds pull does (same markets, DraftKings plus the
-//      consensus books, one call = one region of credits) and stores the raw response, gzipped, in odds_pulls
+//   3. pulls each due game the way the app's own odds pull does (DraftKings plus the consensus books, one call =
+//      one region of credits), for the core stat-line markets only (markets.json "auto"), and stores the raw
+//      response, gzipped, in odds_pulls
 // The app reads odds_pulls and prices those responses itself, so boards, the Picks optimizer and the snapshot
 // store (closing-line scoreboard) stay current with no manual pull and no second spend.
 //
@@ -21,7 +22,9 @@ const CAP = Number(Deno.env.get("EF_AUTO_MONTHLY_CAP") ?? 7500);
 const FLOOR = Number(Deno.env.get("ODDS_ACCOUNT_FLOOR") ?? 1000);
 const LOOKAHEAD_MIN = 200;
 const RETAIN_DAYS = 21;
-const SPORTS = CONFIG.sports as Record<string, { oddsSport: string; markets: string[] }>;
+// "markets" is everything the app's manual pull asks for; "auto" is the core stat lines the automatic pulls ask for
+// (Hunter, 12/1: combos and rare markets stay manual-only; a pull costs one credit per market returned)
+const SPORTS = CONFIG.sports as Record<string, { oddsSport: string; markets: string[]; auto: string[] }>;
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -73,7 +76,7 @@ async function tick(sb: any, key: string, dryRun: boolean, notes: any) {
   for (const p of plan.pulls) {
     const cfg = SPORTS[p.sport]!;
     const ev = events.find((e) => e.sport === p.sport && e.eventId === p.eventId)!;
-    const url = `${ODDS}/sports/${cfg.oddsSport}/events/${p.eventId}/odds?apiKey=${key}&regions=us&markets=${cfg.markets.join(",")}&oddsFormat=american&bookmakers=${CONFIG.books.join(",")}`;
+    const url = `${ODDS}/sports/${cfg.oddsSport}/events/${p.eventId}/odds?apiKey=${key}&regions=us&markets=${cfg.auto.join(",")}&oddsFormat=american&bookmakers=${CONFIG.books.join(",")}`;
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
       const cost = Number(r.headers.get("x-requests-last") || 0);

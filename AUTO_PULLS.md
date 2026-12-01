@@ -14,10 +14,17 @@ Any other pull is a manual pull from the app.
 1. **Every 5 minutes, pg_cron calls the `odds-collector` edge function** (job `ef-auto-odds`).
 2. **It lists the next few hours of games for every sport.** The Odds API events endpoint costs no credits.
 3. **It decides which games are due a pull** (`supabase/functions/odds-collector/plan.ts`). Each pull window is 10 minutes wide, so every game gets two chances.
-4. **It pulls each due game exactly the way the app's own pull does:**
-   - the same markets (`markets.json`, checked against the app by `tests/autopull.test.ts`)
-   - DraftKings plus the consensus books
-   - one call, one region of credits
+4. **It pulls each due game the way the app's own pull does** (DraftKings plus the consensus books, one call, one
+   region of credits), but only for the core stat lines (`markets.json` "auto"; `tests/autopull.test.ts` checks the
+   list against the app):
+
+   | Sport | Automatic markets | Manual-only |
+   |---|---|---|
+   | NBA | points, rebounds, assists, threes, steals, blocks, PRA, R+A, game lines | P+R, P+A, blocks+steals, turnovers, double/triple-double |
+   | NHL | every market the app pulls | none |
+   | NFL | passing yards, TDs, INTs, completions, attempts; rushing yards; receptions, receiving yards; anytime TD; game lines | longest plays, rush/rec TDs, kicking, sacks, defensive INTs |
+
+   The board keeps a game's earlier plays of the manual-only markets, each with its own older price time.
 5. **It stores the raw response, gzipped, in `odds_pulls`.** Pulls are kept 21 days.
 6. **The app prices those responses itself** (`src/core/autopull.ts`, used by `SportApp`):
    - **Sport pages that are open:** a page applies new pulls when it opens and every 4 minutes after. A sport with odds pulled or an open bet today loads in the background, so its board and its bets' closing lines stay current.
@@ -32,10 +39,14 @@ Any other pull is a manual pull from the app.
 
 ## Credits
 
-The cap is **7,500 credits a month** (`EF_AUTO_MONTHLY_CAP`), because the Odds API plan is shared with PropLeague. Each pull costs one credit per market that comes back:
-- NHL: up to 9
-- NBA: up to 17
-- NFL: up to 21
+The cap is **7,500 credits a month** (`EF_AUTO_MONTHLY_CAP`), because the Odds API plan is shared with PropLeague. Each pull costs one credit per market that comes back. With the core markets only, that's about:
+- NBA: 11 (was 16 with every market)
+- NHL: 9
+- NFL: about 12
+
+A typical month of close pulls alone is then roughly 5,100 credits (it was about 6,800 with every market). The rest of the cap goes to open pulls, so on busy nights some are skipped.
+
+PRA and R+A stay automatic because they're the NBA combos where the model has shown signal (both contain assists, the strongest market). Adding a market back costs one credit per pull: put it in that sport's "auto" list and redeploy the collector.
 
 | Rule | What it does |
 |---|---|

@@ -15,12 +15,14 @@ const at = (minsFromNow: number) => new Date(Date.parse(NOW) + minsFromNow * 600
 const ev = (id: string, mins: number, sport = "nba") => ({ sport, eventId: id, commence: at(mins), home: "H", away: "A" });
 const base = (o: Partial<PlanInput> = {}): PlanInput => ({ now: NOW, events: [], done: [], manual: {}, cap: 7500, accountRemaining: 50000, accountFloor: 1000, ...o });
 
-test("the collector asks for exactly the markets and books the app's own pull does", () => {
+test("the collector's markets match the app's: the automatic pulls ask for a subset that includes the game lines", () => {
   const app = { nba, nhl, nfl, mlb } as Record<string, { ODDS_SPORT: string; TYPE_TO_MARKET: Record<string, string>; GAME_MARKETS: string[] }>;
   for (const [id, c] of Object.entries(app)) {
-    const s = (CONFIG.sports as Record<string, { oddsSport: string; markets: string[] }>)[id]!;
+    const s = (CONFIG.sports as Record<string, { oddsSport: string; markets: string[]; auto: string[] }>)[id]!;
     assert.equal(s.oddsSport, c.ODDS_SPORT, id);
     assert.deepEqual(s.markets, [...Object.values(c.TYPE_TO_MARKET), ...c.GAME_MARKETS], id);
+    assert.ok(s.auto.every((m) => s.markets.includes(m)), `${id}: every automatic market is one the app reads`);
+    assert.ok(c.GAME_MARKETS.every((m) => s.auto.includes(m)), `${id}: the automatic pulls keep the game lines`);
   }
   assert.deepEqual(CONFIG.books, ["draftkings", ...CONSENSUS_BOOKS].slice(0, MAX_BOOKS_PER_CALL));
 });
