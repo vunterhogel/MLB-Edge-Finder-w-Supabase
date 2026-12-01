@@ -79,7 +79,9 @@ function Sidebar({ route, navigate, onFreshSports }) {
 export default function Root() {
   const c = useChrome();
   const [route, navigate] = useRoute();
-  const [visited, setVisited] = useState(() => new Set([route.page]));
+  // a sport with odds pulled today loads in the background too, so the automatic pre-game pulls
+  // (core/autopull.ts) keep its board, and the Picks optimizer, current without opening it
+  const [visited, setVisited] = useState(() => new Set([route.page, ...SPORT_PAGES.filter((id) => { const b = getBoard(id); return !!(b && b.date === todayYmd()); })]));
   // bumping this reloads every sport page from scratch (today's slate, nothing loaded, default filters).
   // Tracked bets, stats, board logs and saved book overrides live in storage, so they're untouched.
   const [sportEpoch, setSportEpoch] = useState(0);

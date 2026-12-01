@@ -12,6 +12,22 @@ const CORS = {
 
 const ODDS_BASE = "https://api.the-odds-api.com/v4";
 
+// 2026-12-01: every manual event-odds pull from the app is logged (odds_manual_pulls), so the automatic pre-game
+// pulls (odds-collector) skip a game you just pulled yourself instead of spending the credits twice.
+// Best effort: a logging failure never touches the response.
+async function logManualPull(path: string, upstream: Response) {
+  const m = path.match(/^\/sports\/([^/]+)\/events\/([^/]+)\/odds$/);
+  const url = Deno.env.get("SUPABASE_URL"), srk = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!m || !upstream.ok || !url || !srk) return;
+  try {
+    await fetch(`${url}/rest/v1/odds_manual_pulls`, {
+      method: "POST", signal: AbortSignal.timeout(3000),
+      headers: { apikey: srk, Authorization: `Bearer ${srk}`, "content-type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ sport_key: m[1], odds_event_id: m[2], credits: Number(upstream.headers.get("x-requests-last") || 0) }),
+    });
+  } catch { /* logging is optional */ }
+}
+
 export default {
   fetch: async (req: Request): Promise<Response> => {
     // CORS preflight
@@ -42,6 +58,7 @@ export default {
     }
 
     const body = await upstream.arrayBuffer();
+    await logManualPull(path, upstream);
     const remaining = upstream.headers.get("x-requests-remaining");
 
     const resHeaders: Record<string, string> = { ...CORS, "Content-Type": "application/json" };

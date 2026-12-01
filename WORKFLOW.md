@@ -36,6 +36,9 @@ cd "/Users/huntervogel/Desktop/MLB Edge Finder FULL TESTER (Patched)"
 supabase secrets set ODDS_API_KEY=<key>
 supabase functions deploy odds-proxy
 supabase functions deploy statcast-proxy
+supabase functions deploy odds-collector --no-verify-jwt
 ```
+
+The automatic pre-game odds pulls (`odds-collector`, scheduled every 5 minutes by pg_cron) are described in `AUTO_PULLS.md`.
 
 Supabase dashboard: `https://supabase.com/dashboard/project/jkpctgapbsyzqjfiiuoe`

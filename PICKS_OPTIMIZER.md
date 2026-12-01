@@ -32,10 +32,16 @@ parlay, or nothing.
    exact and the chances are sampled (seeded, with 95% intervals).
 6. **Population:** every leg plays (DK voids a leg whose player sits), and picks from different games are
    independent.
-7. **Price freshness:** `planCardQuoteRefresh` flags prices older than 30 minutes.
+7. **Nothing is left out silently.** Each pick shows its fate (straight, in combos, too thin, no edge), and
+   the page lists why picks and combos were left out. That includes the combo stakes the exact optimum wanted
+   before the minimum ticket removed them (with 3% edges, round robins get about 0.002u per ticket: a combo's
+   best stake is about the product of its legs' straight stakes). "Best parlays from your picks" ranks the best
+   combination of each size by EV. It shows the parlay's stake alone, the best stake on top of the
+   recommendation, and what adding it does to the card's worth; "Try" opens it in Customize.
+8. **Price freshness:** `planCardQuoteRefresh` flags prices older than 30 minutes.
    - "Re-pull" opens the sport's board.
    - The board asks before spending credits (about 9 per game), and the optimizer picks up the new prices.
-8. **Tracking:**
+9. **Tracking:**
    - Straights go to My bets.
    - Each combo ticket becomes a tracked parlay.
    - Every record carries `optP`, `optSource` and one `optGroup` id per send.

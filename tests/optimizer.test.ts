@@ -192,3 +192,28 @@ test("the app's probability follows the package policy", () => {
   const none = appProbability(pick(5, { novig: null, consensusP: null, consensusBooks: [] }));
   assert.equal(none.kind, "none"); assert.equal(none.p, null);
 });
+
+test("Hunter's 12/1 card: every pick's fate is explained and the combos the math wanted are reported", () => {
+  const card: [string, number, number][] = [["sheppard", 131, 0.448], ["bridges", 131, 0.433], ["booker", 112, 0.47], ["dort", 139, 0.431], ["siakam", -121, 0.549]];
+  const legs = card.map(([id, o, p]) => ({ id, p, decimal: dec(o) }));
+  const r = optimizeStructure({ legs, budget: 10, bankroll: 100, kelly: 0.5, minTicket: 0.05 });
+  const fate = Object.fromEntries(r.fates.map((f) => [f.id, f.status]));
+  assert.deepEqual(fate, { sheppard: "bet", bridges: "thin", booker: "none", dort: "bet", siakam: "bet" });
+  const combos = r.ideal.filter((x) => x.family.kind !== "straight" && x.stake > 0);
+  assert.ok(combos.length > 0, "the exact optimum does put something on combos");
+  assert.ok(combos.every((x) => x.perTicket < 0.05), "and every combo ticket is below the minimum");
+  // best parlays: brute force over the positive picks
+  const pos = legs.filter((l) => l.p * l.decimal > 1);
+  for (const bp of r.parlays) {
+    let best = -Infinity;
+    for (let m = 1; m < 1 << pos.length; m++) {
+      const s = pos.filter((_, i) => m & (1 << i));
+      if (s.length !== bp.legIds.length) continue;
+      best = Math.max(best, s.reduce((a, l) => a * l.p, 1) * s.reduce((a, l) => a * l.decimal, 1) - 1);
+    }
+    near(bp.ev, best, 1e-12, `${bp.legIds.length}-leg`);
+    assert.ok(bp.addStake <= bp.aloneStake + 1e-12, "straights already hold most of the edge");
+    assert.ok(bp.stake >= 0.05 - 1e-12);
+  }
+  assert.deepEqual(r.parlays[0]!.legIds.sort(), ["dort", "sheppard"]);
+});

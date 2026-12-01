@@ -3,6 +3,7 @@ import { BookmarkPlus, Bug, Check, ChevronDown, ChevronLeft, ChevronRight, Downl
 import { probToAmerican, suggestedUnits } from "./math";
 import { applyConsensus, consensusBooks } from "./consensus";
 import { annotateEntry } from "./provenance";
+import { appliedPulls, fetchServerPull, listServerPulls, saveAppliedPulls } from "./autopull";
 import { BoardHead, BoardRow, TrendRow } from "./cards";
 import { makeDeltaSignal } from "./signals";
 import { Chip, GameDetail } from "./slate";
@@ -238,6 +239,67 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   }
 
   /* ---- odds fetch for one game -> board entries. Returns an error message, or null when it worked. ---- */
+  // the books one pull asks for: the primary book, any per-market override books, and the consensus books
+  // (core/consensus.ts): up to 10 books per call costs the same credits as one
+  function pullBooks() {
+    const validOverrides = Object.fromEntries(Object.entries(bookOverrides).filter(([t, bk]) => bk && bk !== book && BOOKS.some((b) => b.key === bk) && ALL_PROPS.includes(t)));
+    const booksNeeded = [...new Set([book, ...Object.values(validOverrides)])];
+    return { validOverrides, booksNeeded, consBooks: consensusBooks(booksNeeded) };
+  }
+  // price one game's odds response (from a manual pull, or an automatic one: core/autopull.ts) and put it on the
+  // board; recordOnly stores the snapshots only (an automatic pull from a game that has since started)
+  function priceOdds(g, d, resData, booksNeeded, validOverrides, consBooks, { pricedAt, recordOnly }) {
+    const allBms = (resData && resData.bookmakers) || [];
+    const dataFor = (keys) => ({ ...resData, bookmakers: allBms.filter((b) => keys.includes(b.key)) });
+    const data = dataFor(booksNeeded);
+    const dbg = oddsDebug(data, book);
+    // rows are parsed per book, then merged type by type: a type with an override sources its rows
+    // from that book instead of the primary one, but only when the primary book is missing that market.
+    const rowsByBook = {}; for (const bk of booksNeeded) rowsByBook[bk] = parseEventOdds(data, bk);
+    const rows = [];
+    for (const t of ALL_PROPS) {
+      const overrideBook = validOverrides[t];
+      const primaryHasIt = (rowsByBook[book] || []).some((r) => r.type === t);
+      const effectiveBook = overrideBook && !primaryHasIt ? overrideBook : book;
+      const bkRows = (rowsByBook[effectiveBook] || []).filter((r) => r.type === t);
+      for (const r of bkRows) rows.push({ ...r, srcBook: effectiveBook });
+    }
+    const hrOverrideBook = validOverrides[meta.diagnosticsType];
+    const hrDbg = hrOverrideBook ? oddsDebug(data, hrOverrideBook) : null;
+    const gl = parseGameOdds(data, book, g);          // moneyline / spread / total
+    const entries0 = sport.buildPropEntries(g, d, rows, book, gl);
+    const lineEntries0 = buildGameLineEntries(g, d, gl, book);
+    // price every row against the rest of the market: each other book's de-vigged price at the same line
+    const byBook = {};
+    for (const bk of [...booksNeeded, ...consBooks]) {
+      if (!allBms.some((b) => b.key === bk)) continue;
+      const one = dataFor([bk]);
+      byBook[bk] = { rows: parseEventOdds(one, bk), gl: parseGameOdds(one, bk, g) };
+    }
+    const anchor = !sport.policy || sport.policy.consensusAnchor !== false;   // NHL / NFL: consensus logged, not the anchor
+    const withCons = (e) => applyConsensus(e, Object.fromEntries(Object.entries(byBook).filter(([bk]) => bk !== (e.book || book))), sport.api.matchCurrentOdds, anchor);
+    // provenance (core/provenance.ts): where each probability came from, the shadow policy's price, and when the
+    // book last updated the quote (The Odds API's per-book last_update). Changes no probability.
+    const quoteAtOf = Object.fromEntries(allBms.map((b) => [b.key, b.last_update || null]));
+    const annotate = (e) => (sport.policy ? annotateEntry(e, { policy: sport.policy, modelVersion: MODEL_VERSION, quoteAt: quoteAtOf[e.book || book] || null, pricedAt }) : e);
+    const entries = entries0.map(withCons).map(annotate);
+    const lineEntries = lineEntries0.map(withCons).map(annotate);
+    entries.push(...lineEntries);
+    // an automatic pull applied after the start was still a pregame price: record it as one, and leave the board alone
+    const snapEntries = recordOnly ? entries.map((e) => ({ ...e, calc: e.calc ? { ...e.calc, live: null } : e.calc })) : entries;
+    // every pull is a snapshot checkpoint (core/snapshots.ts): new information is stored, unchanged quotes only
+    // move their last-seen time forward. Separate from the board log, which keeps first-seen rows.
+    if (sport.storage.snapshots && snapEntries.length) void sport.storage.snapshots.recordPull(sport.id, snapEntries, { date, at: pricedAt });
+    if (recordOnly) return entries.length;
+    const returned = [...new Set(rows.map((r) => r.type)), ...lineEntries.map((e) => e.type)];
+    const matched = [...new Set(entries.map((e) => e.type))];
+    const hrUsedBook = (rows.find((r) => r.type === meta.diagnosticsType) || {}).srcBook || null;
+    const hrFellBack = !!(hrOverrideBook && hrUsedBook === hrOverrideBook);
+    setCoverage((c) => ({ ...c, [g.pk]: { game: `${g.away}@${g.home}`, book, returned, matched, rawKeys: dbg.rawKeys, hasHR: dbg.hasHR, hrSample: dbg.hrSample, books: dbg.books, usedBook: dbg.usedBook, hrUsedBook, hrFellBack, hrOverrideAvailable: hrDbg ? hrDbg.hasHR : null, statcast: d.statcastCoverage || (d.statcast && d.statcast.verification) } }));
+    setBoard((b) => ({ ...b, [g.pk]: entries }));
+    setPulledAt((p) => ({ ...p, [g.pk]: pricedAt }));
+    return entries.length;
+  }
   async function pullOne(g) {
     if (fetchesRef.current >= ODDS_TESTING_LIMIT) return `The limit of ${ODDS_TESTING_LIMIT} odds pulls per session was reached. Reload the page to reset it.`;
     setOddsLoading(g.pk);
@@ -251,10 +313,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       if (!ev) return `No odds event matched ${g.away} at ${g.home}.`;
       // pull the primary book PLUS any per-market override books in one call: the odds API charges per
       // (region, market) however many bookmakers you list, so this costs the same as a single-book fetch.
-      const validOverrides = Object.fromEntries(Object.entries(bookOverrides).filter(([t, bk]) => bk && bk !== book && BOOKS.some((b) => b.key === bk) && ALL_PROPS.includes(t)));
-      const booksNeeded = [...new Set([book, ...Object.values(validOverrides)])];
-      // + the market-consensus books (core/consensus.ts): up to 10 books per call costs the same credits as one
-      const consBooks = consensusBooks(booksNeeded);
+      const { validOverrides, booksNeeded, consBooks } = pullBooks();
       const before = creditsRef.current;
       const res = await fetchEventOdds(ev.id, [...booksNeeded, ...consBooks].join(","));
       if (res.remaining != null) { setCredits(res.remaining); if (before != null && before - res.remaining > 0) setPullCost(before - res.remaining); creditsRef.current = res.remaining; }
@@ -262,54 +321,8 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       // the call also returns the consensus books: the board's own parsing only ever sees the books it asked for
       // (MLB / NFL parsers fall back to the first book returned when one is missing), and each consensus book
       // is parsed on its own, so no price is ever read under another book's name
-      const allBms = (res.data && res.data.bookmakers) || [];
-      const dataFor = (keys) => ({ ...res.data, bookmakers: allBms.filter((b) => keys.includes(b.key)) });
-      const data = dataFor(booksNeeded);
-      const dbg = oddsDebug(data, book);
-      // rows are parsed per book, then merged type by type: a type with an override sources its rows
-      // from that book instead of the primary one, but only when the primary book is missing that market.
-      const rowsByBook = {}; for (const bk of booksNeeded) rowsByBook[bk] = parseEventOdds(data, bk);
-      const rows = [];
-      for (const t of ALL_PROPS) {
-        const overrideBook = validOverrides[t];
-        const primaryHasIt = (rowsByBook[book] || []).some((r) => r.type === t);
-        const effectiveBook = overrideBook && !primaryHasIt ? overrideBook : book;
-        const bkRows = (rowsByBook[effectiveBook] || []).filter((r) => r.type === t);
-        for (const r of bkRows) rows.push({ ...r, srcBook: effectiveBook });
-      }
-      const hrOverrideBook = validOverrides[meta.diagnosticsType];
-      const hrDbg = hrOverrideBook ? oddsDebug(data, hrOverrideBook) : null;
-      const gl = parseGameOdds(data, book, g);          // moneyline / spread / total
-      const entries0 = sport.buildPropEntries(g, d, rows, book, gl);
-      const lineEntries0 = buildGameLineEntries(g, d, gl, book);
-      // price every row against the rest of the market: each other book's de-vigged price at the same line
-      const byBook = {};
-      for (const bk of [...booksNeeded, ...consBooks]) {
-        if (!allBms.some((b) => b.key === bk)) continue;
-        const one = dataFor([bk]);
-        byBook[bk] = { rows: parseEventOdds(one, bk), gl: parseGameOdds(one, bk, g) };
-      }
-      const anchor = !sport.policy || sport.policy.consensusAnchor !== false;   // NHL / NFL: consensus logged, not the anchor
-      const withCons = (e) => applyConsensus(e, Object.fromEntries(Object.entries(byBook).filter(([bk]) => bk !== (e.book || book))), sport.api.matchCurrentOdds, anchor);
-      // provenance (core/provenance.ts): where each probability came from, the shadow policy's price, and when the
-      // book last updated the quote (The Odds API's per-book last_update). Changes no probability.
-      const pricedAt = new Date().toISOString();
-      const quoteAtOf = Object.fromEntries(allBms.map((b) => [b.key, b.last_update || null]));
-      const annotate = (e) => (sport.policy ? annotateEntry(e, { policy: sport.policy, modelVersion: MODEL_VERSION, quoteAt: quoteAtOf[e.book || book] || null, pricedAt }) : e);
-      const entries = entries0.map(withCons).map(annotate);
-      const lineEntries = lineEntries0.map(withCons).map(annotate);
-      entries.push(...lineEntries);
-      // every pull is a snapshot checkpoint (core/snapshots.ts): new information is stored, unchanged quotes only
-      // move their last-seen time forward. Separate from the board log, which keeps first-seen rows.
-      if (sport.storage.snapshots && entries.length) void sport.storage.snapshots.recordPull(sport.id, entries, { date, at: pricedAt });
-      const returned = [...new Set(rows.map((r) => r.type)), ...lineEntries.map((e) => e.type)];
-      const matched = [...new Set(entries.map((e) => e.type))];
-      const hrUsedBook = (rows.find((r) => r.type === meta.diagnosticsType) || {}).srcBook || null;
-      const hrFellBack = !!(hrOverrideBook && hrUsedBook === hrOverrideBook);
-      setCoverage((c) => ({ ...c, [g.pk]: { game: `${g.away}@${g.home}`, book, returned, matched, rawKeys: dbg.rawKeys, hasHR: dbg.hasHR, hrSample: dbg.hrSample, books: dbg.books, usedBook: dbg.usedBook, hrUsedBook, hrFellBack, hrOverrideAvailable: hrDbg ? hrDbg.hasHR : null, statcast: d.statcastCoverage || (d.statcast && d.statcast.verification) } }));
-      setBoard((b) => ({ ...b, [g.pk]: entries }));
-      setPulledAt((p) => ({ ...p, [g.pk]: new Date().toISOString() }));
-      if (!entries.length) return `Odds came back for ${g.away} at ${g.home} but no players matched. Try closer to lineup lock, or another book.`;
+      const n = priceOdds(g, d, res.data, booksNeeded, validOverrides, consBooks, { pricedAt: new Date().toISOString(), recordOnly: false });
+      if (!n) return `Odds came back for ${g.away} at ${g.home} but no players matched. Try closer to lineup lock, or another book.`;
       return null;
     } catch (e) {
       return `The odds pull failed (${e.message}). Check the key, the credits, or the connection.`;
@@ -341,7 +354,49 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     });
   }
 
-  // a re-pull request from the Picks optimizer (core/live.ts): asked here, once this sport's page is showing
+  // automatic pre-game pulls (core/autopull.ts, supabase odds-collector): about 3 hours and 30 minutes before each
+  // game. They are priced here as they arrive, exactly like a manual pull, with no credits spent in the app. A pull
+  // from a game that has since started only goes to the snapshot store (its pregame close), not the board.
+  const appliedRef = useRef(null);
+  const syncingRef = useRef(false);
+  const [autoTick, setAutoTick] = useState(0);
+  const [autoNote, setAutoNote] = useState(null);   // { at, games } of the last automatic pull applied
+  useEffect(() => { const t = setInterval(() => setAutoTick((x) => x + 1), 4 * 60000); return () => clearInterval(t); }, []);
+  async function syncServerPulls() {
+    const updated = new Set();
+    if (syncingRef.current || date !== todayStr() || !games.length) return updated;
+    syncingRef.current = true;
+    try {
+      if (!appliedRef.current) appliedRef.current = appliedPulls(sport.id);
+      const done = appliedRef.current;
+      const list = (await listServerPulls(sport.id, date)).filter((p) => !done.has(p.id));
+      if (!list.length) return updated;
+      const { validOverrides, booksNeeded, consBooks } = pullBooks();
+      const latest = { ...pulledAt };
+      let last = null;
+      for (const p of list) {
+        const g = games.find((x) => !x.manual && matchEvent([{ id: p.oddsEventId, home_team: p.home, away_team: p.away, commence_time: p.commence }], x));
+        if (!g) continue;   // not on this slate (yet): try again next time
+        // a later manual pull already has newer prices: nothing to add
+        if (latest[g.pk] && Date.parse(latest[g.pk]) >= Date.parse(p.capturedAt)) { done.add(p.id); continue; }
+        const started = Date.parse(g.gameTimeIso || p.commence || "") <= Date.now();
+        const d = await loadDetail(g);
+        if (!d) continue;
+        const data = await fetchServerPull(p.id);
+        priceOdds(g, d, data, booksNeeded, validOverrides, consBooks, { pricedAt: p.capturedAt, recordOnly: started });
+        done.add(p.id);
+        if (!started) { latest[g.pk] = p.capturedAt; updated.add(String(g.pk)); last = p.capturedAt; }
+      }
+      saveAppliedPulls(sport.id, done);
+      if (updated.size) setAutoNote({ at: last, games: updated.size });
+    } catch { /* offline, or the table isn't reachable: manual pulls still work */ }
+    finally { syncingRef.current = false; }
+    return updated;
+  }
+  useEffect(() => { void syncServerPulls(); }, [games, date, autoTick, routeTab]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a re-pull request from the Picks optimizer (core/live.ts): asked here, once this sport's page is showing.
+  // The automatic pulls go first (free); only games still priced more than 30 minutes ago need credits.
   useEffect(() => {
     if (!routeTab) return;
     const req = peekPullRequest(sport.id);
@@ -349,14 +404,18 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     if (date !== req.date) { setDate(req.date); return; }
     if (loading || !games.length) return;
     takePullRequest(sport.id);
-    const list = games.filter((g) => req.pks.includes(String(g.pk)) && !g.manual && g.status !== "FINAL");
-    if (!list.length) return;
-    const each = pullCost || 9;
-    confirmDialog({
-      title: `Re-pull odds for ${list.length} game${list.length === 1 ? "" : "s"} on your optimizer card?`,
-      body: `This refreshes the prices of every play in ${list.length === 1 ? "that game" : "those games"} and uses about ${(list.length * each).toLocaleString()} odds credits.${credits != null ? ` You have ${credits.toLocaleString()} left.` : ""} The Picks optimizer picks up the new prices automatically.`,
-      confirm: "Pull odds", onConfirm: () => pullAll(list),
-    });
+    void (async () => {
+      const fresh = await syncServerPulls();
+      const recent = (pk) => pulledAt[pk] && Date.now() - Date.parse(pulledAt[pk]) < 30 * 60000;
+      const list = games.filter((g) => req.pks.includes(String(g.pk)) && !g.manual && g.status !== "FINAL" && !fresh.has(String(g.pk)) && !recent(g.pk));
+      if (!list.length) { toast(fresh.size ? `Updated ${fresh.size} game${fresh.size === 1 ? "" : "s"} from the automatic pre-game pull. No credits used.` : "Those games were priced in the last 30 minutes."); return; }
+      const each = pullCost || 9;
+      confirmDialog({
+        title: `Re-pull odds for ${list.length} game${list.length === 1 ? "" : "s"} on your optimizer card?`,
+        body: `${fresh.size ? `${fresh.size} game${fresh.size === 1 ? " was" : "s were"} updated from the automatic pull for free. ` : ""}This refreshes the prices of every play in ${list.length === 1 ? "that game" : "those games"} and uses about ${(list.length * each).toLocaleString()} odds credits.${credits != null ? ` You have ${credits.toLocaleString()} left.` : ""} The Picks optimizer picks up the new prices automatically.`,
+        confirm: "Pull odds", onConfirm: () => pullAll(list),
+      });
+    })();
   }, [routeTab, date, loading, games]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- board (flattened, filtered, grouped, sorted) ---- */
@@ -666,6 +725,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
         <div className="screen">
           <div className="bar">
             <span className="mid">{loading && !games.length ? "Loading the schedule" : `${games.length} game${games.length === 1 ? "" : "s"}${liveCount ? `, ${liveCount} live` : ""}. Odds pulled for ${pulledCount}.`}</span>
+            {autoNote ? <span className="note hide-s" title="Odds are pulled automatically about 3 hours and 30 minutes before each game, and priced here with no credits spent">Auto pull {clock(autoNote.at)}: {autoNote.games} game{autoNote.games === 1 ? "" : "s"} updated</span> : <span className="note hide-s" title="Odds are pulled automatically about 3 hours and 30 minutes before each game, and priced here with no credits spent">Auto pulls: 3 h and 30 min before each game</span>}
             <span className="grow" />
             <span className="note num hide-s">Odds credits <b className={credits != null && credits < 1000 ? "warn" : ""} style={{ fontWeight: 620, color: credits != null && credits < 1000 ? undefined : "var(--ink)" }}>{credits != null ? credits.toLocaleString() : "–"}</b>{stamp ? `, schedule loaded ${stamp.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}</span>
             <Btn disabled={!unpulled.length || !!pullingAll || oddsLoading != null} onClick={askPullAll}><Download />{pullingAll ? `Pulling ${pullingAll.done} of ${pullingAll.total}` : unpulled.length ? `Pull odds for all ${unpulled.length}` : "All games pulled"}</Btn>

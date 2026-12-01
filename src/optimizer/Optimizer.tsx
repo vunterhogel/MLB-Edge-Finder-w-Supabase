@@ -18,7 +18,7 @@ import { Badge, Banner, Btn, Empty, Panel, SearchField, Seg, Select, SportIcon, 
 import { bookName, freshness, ticketsFor, type Headline, type PickInput } from "./engine";
 import { optimize, evaluate } from "./client";
 import { cardLegs, optLegs, type Engine, type EvaluateResponse, type OptimizeResponse } from "./run";
-import { familyReturn, makeFamilies, MAX_PICKS, type Family, type FamilyStake, type Structure, type StructureMetrics } from "./structure";
+import { familyReturn, makeFamilies, MAX_PICKS, type BestParlay, type Family, type FamilyStake, type PickFate, type Structure, type StructureMetrics } from "./structure";
 import { MAX_CARD, STYLES, addPick, boardPool, clearPicks, removePick, resolveCard, setAllMyP, setMyP, setSettings, startedPick, useCard, type PoolPick, type ResolvedPick } from "./picks";
 import { trackTickets } from "./track";
 
@@ -39,6 +39,12 @@ function familyName(f: Family, byId: Map<string, PoolPick>) {
   if (f.kind === "straight") { const p = byId.get(f.legIds[0]!); return p ? `${who(p)} ${pickText(p)}` : "Straight"; }
   if (f.kind === "parlay") return `${f.size}-leg parlay`;
   return `Round robin by ${f.size}s`;
+}
+const toAmerican = (d: number) => (d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1)));
+const FATE: Record<PickFate["status"], string> = { bet: "straight", combo: "in combos", thin: "too thin", none: "no edge" };
+function fateText(f: PickFate, p: PoolPick, minTicket: number) {
+  if (f.status === "none") return `${who(p)}: no edge at this %. It needs more than ${fPct(breakEven(p.odds))} to beat the price.`;
+  return `${who(p)}: edge ${f.ev >= 0 ? "+" : ""}${fNum(f.ev * 100, 2)}%, too small to bet. The best stake is ${fNum(f.ideal, 3)}u, under your ${u(minTicket)} minimum ticket.`;
 }
 const sourceTag = (r: ResolvedPick) => (r.source === "mine" ? "Yours" : r.pick.app.kind === "consensus" ? "Consensus" : r.pick.app.kind === "book-no-vig" ? "DK no-vig" : "None");
 
@@ -115,6 +121,22 @@ function HitTable({ m, n }: { m: StructureMetrics; n: number }) {
         ))}</tbody>
       </table>
     </>
+  );
+}
+
+function WhyNot({ leftOut, idealCombos, combosShown, combosOn, byId, minTicket }: { leftOut: PickFate[]; idealCombos: { family: Family; stake: number; perTicket: number }[]; combosShown: boolean; combosOn: boolean; byId: Map<string, PoolPick>; minTicket: number }) {
+  const lines: React.ReactNode[] = leftOut.map((f) => { const p = byId.get(f.id); return p ? <li key={f.id}>{fateText(f, p, minTicket)}</li> : null; });
+  if (combosOn && !combosShown) {
+    lines.push(<li key="combos">{idealCombos.length
+      ? <>Round robins and parlays: the exact best split gives {idealCombos.map((x, i) => <span key={x.family.key}>{i ? ", " : ""}{familyName(x.family, byId).toLowerCase()} {fNum(x.perTicket, 4)}u per ticket</span>)}. That's under your {u(minTicket)} minimum. A combo's best stake is about the product of its legs' straight stakes, so it only grows with bigger edges.</>
+      : <>Round robins and parlays: none adds value here. A combo needs at least two picks with an edge, and its best stake is about the product of its legs' straight stakes.</>}</li>);
+  }
+  if (!lines.length) return null;
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div className="label" style={{ marginBottom: 6 }}>What's left out, and why</div>
+      <ul className="note" style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>{lines}</ul>
+    </div>
   );
 }
 
@@ -223,7 +245,7 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
     for (const g of fresh.games) { const id = g.sport.toLowerCase(); bySport.set(id, [...(bySport.get(id) || []), g.gamePk]); }
     const [first] = [...bySport.keys()];
     for (const [id, pks] of bySport) requestPull(id, todayYmd(), pks);
-    toast(bySport.size > 1 ? `Re-pull requests are waiting on ${[...bySport.keys()].map((k) => SPORT_LABELS[k]).join(" and ")}. Opening ${SPORT_LABELS[first!]} first.` : `Opening the ${SPORT_LABELS[first!]} board to re-pull.`);
+    toast(bySport.size > 1 ? `Refresh requests are waiting on ${[...bySport.keys()].map((k) => SPORT_LABELS[k]).join(" and ")}. Opening ${SPORT_LABELS[first!]} first.` : `Opening the ${SPORT_LABELS[first!]} board to refresh.`);
     navigate(first!, "board");
   }
   function track(st: { stakes: FamilyStake[] }, label: string) {
@@ -242,6 +264,17 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
   }
 
   const rec = current ? current.result.recommended : null;
+  const fateById = new Map((current ? current.result.fates : []).map((f) => [f.id, f]));
+  const leftOut = current ? current.result.fates.filter((f) => f.status === "thin" || f.status === "none") : [];
+  const idealCombos = current ? current.result.ideal.filter((x) => x.family.kind !== "straight" && x.stake > 1e-6) : [];
+  const combosShown = !!rec && rec.stakes.some((x) => x.family.kind !== "straight");
+  function tryParlay(bp: BestParlay) {
+    const per: Record<string, string> = {};
+    if (rec) for (const fs of rec.stakes) if (fs.family.kind === "straight") per[fs.family.key] = String(fs.perTicket);
+    per.P = String(bp.stake);
+    setCustom({ per, combo: bp.legIds });
+    setTimeout(() => { const el = document.getElementById("opt-custom"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 50);
+  }
   const eng = (id: string): Engine | null => (current ? current.engine[id] || null : null);
   const hOf = (e: Engine | null) => (e && e.ok ? e.h : null);
   const stale = resolved.filter((r) => { const f = fresh.byId.get(r.pick.id); return f && (f.status === "stale" || f.status === "missing"); });
@@ -259,7 +292,7 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
       <div className="screen"><div className="scroll"><div className="split">
         <div style={{ minWidth: 0 }}>
           <div className="page grid" style={{ gap: 14 }}>
-            {stale.length ? <Banner>{stale.length} pick{stale.length === 1 ? " was" : "s were"} priced more than 30 minutes ago. Lines move, so re-pull before you bet{fresh.credits ? ` (about ${fresh.credits} odds credits)` : ""}. {navigate && fresh.games.length ? <button type="button" className="link" onClick={refreshPrices}>Re-pull {fresh.games.length} game{fresh.games.length === 1 ? "" : "s"}</button> : null}</Banner> : null}
+            {stale.length ? <Banner>{stale.length} pick{stale.length === 1 ? " was" : "s were"} priced more than 30 minutes ago. Lines move, so refresh before you bet. Odds also update automatically about 30 minutes before each game. {navigate && fresh.games.length ? <button type="button" className="link" onClick={refreshPrices} title={`Uses the automatic pre-game pulls first (free), then a manual pull for what's left${fresh.credits ? ` (up to about ${fresh.credits} credits)` : ""}`}>Refresh {fresh.games.length} game{fresh.games.length === 1 ? "" : "s"}</button> : null}</Banner> : null}
 
             <Panel title={`Your card${card.picks.length ? `, ${card.picks.length} pick${card.picks.length === 1 ? "" : "s"}` : ""}`} sub={`One pick per game, up to ${MAX_CARD}. Each starts at the app's probability; type your own % to override.`} flush
               actions={card.picks.length ? <>
@@ -290,7 +323,7 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
                         <td className="r num" title={`${p.app.label}. ${p.app.detail}`}>{p.app.p != null ? fPct(p.app.p) : "–"}<div className="note">{p.app.kind === "consensus" ? "consensus" : p.app.kind === "book-no-vig" ? "DK no-vig" : "none"}</div></td>
                         <td className="r num hide-s" title={p.boardLabel}>{p.boardP != null ? <button type="button" className="link" title="Use the board model's % for this pick" onClick={() => setMyP(r.card.id, p.boardP)}>{fPct(p.boardP)}</button> : "–"}</td>
                         <td className="r"><PctInput value={r.card.myP} placeholder={p.app.p != null ? fNum(p.app.p * 100, 1) : "%"} label={`Your % for ${who(p)}`} onChange={(v) => setMyP(r.card.id, v)} /></td>
-                        <td className={cx("r num", tone(ev))} style={{ fontWeight: 620 }}>{fSigned(ev)}</td>
+                        <td className={cx("r num", tone(ev))} style={{ fontWeight: 620 }}>{fSigned(ev)}{fateById.get(p.id) && !started ? <div className="note" style={{ fontWeight: 400 }}>{FATE[fateById.get(p.id)!.status]}</div> : null}</td>
                         <td className="r"><Btn sm icon kind="ghost" aria-label="Remove from the card" title="Remove from the card" onClick={() => { removePick(r.card.id); setCustom(null); }}><X /></Btn></td>
                       </tr>
                     );
@@ -314,7 +347,7 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
 
             {usable.length ? (
               <Panel title={rec ? (rec.metrics.stake > 0 ? `Recommended: ${u(rec.metrics.stake)} on ${rec.stakes.reduce((a, x) => a + x.family.tickets, 0)} ticket${rec.stakes.reduce((a, x) => a + x.family.tickets, 0) === 1 ? "" : "s"}` : "Recommended: bet nothing") : "Working out the best split"}
-                sub={`Grows your bankroll fastest at ${style.label} (${style.note}). Exact over every win and loss combination of ${usable.length} pick${usable.length === 1 ? "" : "s"}.`}
+                sub={`Grows your bankroll fastest at ${style.label} (${style.note}). Your edges set the mix, style sets the size. Exact over every win and loss combination of ${usable.length} pick${usable.length === 1 ? "" : "s"}.`}
                 actions={<>
                   {busy ? <span className="note row"><RefreshCw size={13} className="spin" />Updating</span> : null}
                   {rec ? <Btn sm onClick={() => (custom ? setCustom(null) : startCustom(rec.metrics.stake > 0 ? rec : null))} on={!!custom}><SlidersHorizontal />{custom ? "Close" : "Customize"}</Btn> : null}
@@ -324,6 +357,7 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
                   <div className="grid" style={{ gap: 8 }}>
                     <p style={{ fontWeight: 560 }}>{rec.note}</p>
                     <p className="note">Every split below loses value at these probabilities. A pick needs your % above its break-even to be worth a bet. {usable.every((r) => r.source === "app") ? "Market prices alone always sit just under break-even (that gap is DraftKings' margin), so the optimizer only finds bets where you, or the NBA consensus, see the price differently." : ""}</p>
+                    <WhyNot leftOut={leftOut} idealCombos={idealCombos} combosShown={combosShown} combosOn={s.combos} byId={byId} minTicket={s.minTicket} />
                   </div>
                 ) : (
                   <>
@@ -332,10 +366,11 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
                     {current && current.result.capped ? <p className="note" style={{ marginBottom: 12 }}>At {style.label} the full Kelly-style stake would be {u(current.result.kellyTotal)}. Your {u(s.budget, 0)} budget caps it: the same mix, scaled down.</p> : null}
                     {(() => { const e = eng(rec.id); return e && e.ok && e.h.method === "sampled" ? <p className="note" style={{ marginBottom: 12 }}>Expected profit is exact. With {e.tickets.toLocaleString()} tickets, the chances come from {e.h.samples?.toLocaleString()} simulated slates (± is the 95% range).</p> : e && !e.ok ? <p className="note" style={{ marginBottom: 12 }}>Engine check unavailable ({e.why}). Showing the optimizer's own exact numbers.</p> : null; })()}
                     <HitTable m={rec.metrics} n={usable.length} />
+                    <WhyNot leftOut={leftOut} idealCombos={idealCombos} combosShown={combosShown} combosOn={s.combos} byId={byId} minTicket={s.minTicket} />
                   </>
                 )}
                 {custom ? (
-                  <div style={{ marginTop: 16, borderTop: "1px solid var(--line)", paddingTop: 14 }}>
+                  <div id="opt-custom" style={{ marginTop: 16, borderTop: "1px solid var(--line)", paddingTop: 14, scrollMarginTop: 12 }}>
                     <div className="row" style={{ marginBottom: 8 }}><div className="h2 grow">Your split</div><Btn sm kind="ghost" onClick={() => startCustom(rec && rec.metrics.stake > 0 ? rec : null)}>Reset to recommended</Btn><Btn sm kind="ghost" onClick={() => setCustom({ per: {}, combo: custom.combo })}>Zero all</Btn></div>
                     <p className="note" style={{ marginBottom: 8 }}>Stake per ticket. A round robin puts the same stake on every ticket. Tick which picks go into the round robins and parlay.</p>
                     <div className="row wrap" style={{ gap: 6, marginBottom: 10 }}>
@@ -381,6 +416,25 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
                   })}</tbody>
                 </table></div>
                 <p className="note" style={{ padding: "10px 20px 14px" }}>Max EV usually means one long parlay: the biggest average, and almost always a total loss. Worth to you weighs both, which is what the recommendation maximizes. Assumes every leg plays (DK voids a leg whose player sits) and picks from different games are independent.</p>
+              </Panel>
+            ) : null}
+            {current && s.combos && current.result.parlays.length ? (
+              <Panel title="Best parlays from your picks" sub="The best combination of each size from your picks with an edge, ranked by expected return. Adding one to the recommendation shows what it does to the card's worth." flush>
+                <div style={{ overflowX: "auto" }}><table className="tbl dense">
+                  <thead><tr><th>Legs</th><th className="r">Price</th><th className="r">Hits</th><th className="r">EV</th><th className="r hide-s" title="What your style would stake on this parlay if it were your only bet">Alone</th><th className="r" title="The best amount to add on top of the recommendation, and what adding it (at least one minimum ticket) does to the card's worth">Add to card</th><th /></tr></thead>
+                  <tbody>{current.result.parlays.map((bp) => (
+                    <tr key={bp.legIds.join("+")}>
+                      <td style={{ whiteSpace: "normal" }}><b>{bp.legIds.length} legs</b> <span className="mid">{bp.legIds.map((id) => { const p = byId.get(id); return p ? who(p) : id; }).join(", ")}</span></td>
+                      <td className="r num">{fOdds(toAmerican(bp.decimal))}</td>
+                      <td className="r num">{fPct(bp.p)}</td>
+                      <td className={cx("r num", tone(bp.ev))}>{fSigned(bp.ev)}</td>
+                      <td className="r num hide-s">{u(bp.aloneStake)}</td>
+                      <td className="r num" title={`Best add: ${fNum(bp.addStake, 3)}u`}>{u(bp.stake)}<div className={cx("note", Math.abs(bp.worthDelta) < 0.0005 ? "" : tone(bp.worthDelta))}>{Math.abs(bp.worthDelta) < 0.0005 ? "worth unchanged" : `worth ${su(bp.worthDelta, 3)}`}</div></td>
+                      <td className="r"><Btn sm kind="ghost" title="Open the recommendation plus this parlay in Customize" onClick={() => tryParlay(bp)}>Try</Btn></td>
+                    </tr>
+                  ))}</tbody>
+                </table></div>
+                <p className="note" style={{ padding: "10px 20px 14px" }}>A parlay multiplies the edges and the risk together. Alone, a good one can be worth a small bet. On top of straights on the same picks it adds little, because the straights already hold most of the edge.</p>
               </Panel>
             ) : null}
             {usable.length > MAX_PICKS ? <Banner kind="info">Only {MAX_PICKS} picks can be optimized at once.</Banner> : null}

@@ -7,6 +7,7 @@ import React, { useMemo, useState } from "react";
 import { Download, RefreshCw, Trash2 } from "lucide-react";
 import { Btn, Edge, Empty, Panel, Stat, Th, cmp, cx, fDay, fPct, fSigned, tone } from "../ui/kit";
 import { Calibration } from "../ui/charts";
+import { ClosingLinePanel } from "./clvPanel";
 
 const EDGE_BANDS = [["Below 0%", -9, 0], ["0 to 2%", 0, 0.02], ["2 to 5%", 0.02, 0.05], ["5 to 10%", 0.05, 0.1], ["10% and up", 0.1, 9]];
 // one row per (date, game, player, market, side): the first line logged, so a moved line doesn't count the same outcome twice
@@ -64,6 +65,7 @@ export function ModelPage({ sport, rows, settling, message, onSettle, onDownload
       {tools}
       {message ? <p className="note">{message}</p> : null}
       <Empty title="The board log is empty">Every odds pull saves each priced play here, and settling grades them. That history is what this page measures.</Empty>
+      <ClosingLinePanel sport={sport} />
     </div></div>
   );
   return (
@@ -77,6 +79,7 @@ export function ModelPage({ sport, rows, settling, message, onSettle, onDownload
         <Stat k="Plays flagged +EV" v={<span className="num">{m.all.evN.toLocaleString()}</span>} s={m.all.evN ? `Hit ${fPct(m.all.evHit)}` : "None graded yet"} />
         <Stat k="Flat return on +EV plays" v={<span className="num">{fSigned(m.all.evRoi)}</span>} cls={tone(m.all.evRoi)} s="1 unit on each" />
       </div>
+      <ClosingLinePanel sport={sport} />
       {!m.graded ? <Empty title="Nothing graded yet">Settle the board log after games finish and the calibration fills in.</Empty> : (<>
         <div className="grid g-3-2">
           <Panel title="Calibration" sub="When the model says 60%, does it hit 60% of the time? Dots on the diagonal mean yes.">

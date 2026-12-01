@@ -1,0 +1,92 @@
+{
+  "books": [
+    "draftkings",
+    "fanduel",
+    "williamhill_us",
+    "pinnacle",
+    "betmgm",
+    "espnbet",
+    "fanatics",
+    "betrivers",
+    "betonlineag",
+    "hardrockbet"
+  ],
+  "sports": {
+    "nba": {
+      "oddsSport": "basketball_nba",
+      "markets": [
+        "player_points",
+        "player_rebounds",
+        "player_assists",
+        "player_threes",
+        "player_steals",
+        "player_blocks",
+        "player_turnovers",
+        "player_points_rebounds_assists",
+        "player_points_rebounds",
+        "player_points_assists",
+        "player_rebounds_assists",
+        "player_blocks_steals",
+        "player_double_double",
+        "player_triple_double",
+        "h2h",
+        "spreads",
+        "totals"
+      ]
+    },
+    "nhl": {
+      "oddsSport": "icehockey_nhl",
+      "markets": [
+        "player_shots_on_goal",
+        "player_points",
+        "player_goals",
+        "player_assists",
+        "player_power_play_points",
+        "player_total_saves",
+        "h2h",
+        "spreads",
+        "totals"
+      ]
+    },
+    "nfl": {
+      "oddsSport": "americanfootball_nfl",
+      "markets": [
+        "player_pass_yds",
+        "player_pass_tds",
+        "player_pass_interceptions",
+        "player_pass_completions",
+        "player_pass_attempts",
+        "player_pass_longest_completion",
+        "player_rush_yds",
+        "player_rush_tds",
+        "player_rush_longest",
+        "player_receptions",
+        "player_reception_yds",
+        "player_reception_tds",
+        "player_reception_longest",
+        "player_anytime_td",
+        "player_kicking_points",
+        "player_field_goals",
+        "player_sacks",
+        "player_defensive_interceptions",
+        "h2h",
+        "spreads",
+        "totals"
+      ]
+    },
+    "mlb": {
+      "oddsSport": "baseball_mlb",
+      "markets": [
+        "batter_hits",
+        "batter_total_bases",
+        "batter_home_runs",
+        "batter_hits_runs_rbis",
+        "pitcher_strikeouts",
+        "pitcher_outs",
+        "h2h",
+        "spreads",
+        "totals"
+      ]
+    }
+  }
+}

@@ -102,7 +102,38 @@ export interface OptimizeResult {
   capped: boolean;
   recommended: Structure;
   references: Structure[];
+  /** what happened to each pick, and why */
+  fates: PickFate[];
+  /** the exact optimum before rounding and the minimum ticket: what each family would get */
+  ideal: { family: Family; stake: number; perTicket: number }[];
+  /** the best parlay of each size from the picks, ranked by expected return */
+  parlays: BestParlay[];
   notes: string[];
+}
+export interface PickFate {
+  id: string;
+  ev: number;
+  /** bet: has a straight; combo: only inside round robins / the parlay; thin: positive edge but its ideal
+      stake is below the minimum ticket; none: no edge at this probability */
+  status: "bet" | "combo" | "thin" | "none";
+  inCombos: boolean;
+  /** the exact optimum's straight stake on this pick (units), before rounding */
+  ideal: number;
+}
+export interface BestParlay {
+  legIds: string[];
+  decimal: number;
+  /** chance every leg wins */
+  p: number;
+  ev: number;
+  /** stake this parlay would get as your only bet, at your style (fractional Kelly), units */
+  aloneStake: number;
+  /** the best stake to add on top of the recommendation (the straights already carry most of these picks' edge) */
+  addStake: number;
+  /** the stake used for the what-if: addStake rounded, at least one minimum ticket */
+  stake: number;
+  /** change in "worth to you" if this parlay is added to the recommendation at that stake */
+  worthDelta: number;
 }
 
 export const MAX_PICKS = 12;
@@ -360,12 +391,83 @@ export function optimizeStructure(input: OptimizeInput): OptimizeResult {
   // round to tickets: per-ticket stake to the step; families below one step per ticket drop out
   const rounded = roundStakes(cur.x, cur.fams, step, budget, minTicket);
   const recM = metricsFor(rounded, cur.G, out, cur.fams.length, W);
+
+  // the exact optimum with every positive DK pick in the combos and no minimum ticket: shows what the math
+  // wanted from each family, so a combo that rounds away is visible instead of silently missing
+  const idealIds = combosOn ? positive.filter((l) => l.comboOk !== false).map((l) => l.id) : [];
+  const idealFams = makeFamilies(legs, idealIds.length >= 2 ? idealIds : [], maxK);
+  const idealG = grossMatrix(legs, out, idealFams);
+  const idealSol = growthStakes(idealG, out.prob, idealFams.length, W, budget,
+    idealFams.map((f) => f.kind !== "straight" || edge(legs.find((l) => l.id === f.legIds[0])!) > 0));
+  const ideal = idealFams.map((f, j) => ({ family: f, stake: idealSol.x[j]!, perTicket: idealSol.x[j]! / f.tickets }));
+  const recStakes = toStakes(rounded, cur.fams);
+  const fates: PickFate[] = legs.map((l) => {
+    const ev = edge(l);
+    const straight = recStakes.some((fs) => fs.family.kind === "straight" && fs.family.legIds[0] === l.id);
+    const inCombos = recStakes.some((fs) => fs.family.kind !== "straight" && fs.family.legIds.includes(l.id));
+    const id = ideal.find((x) => x.family.kind === "straight" && x.family.legIds[0] === l.id);
+    return { id: l.id, ev, inCombos, ideal: id ? id.stake : 0,
+      status: ev <= 0 ? "none" : straight ? "bet" : inCombos ? "combo" : "thin" };
+  });
+
+  // best parlay of each size from the DK picks with an edge, and what adding it would do to the recommendation
+  const parlays: BestParlay[] = [];
+  if (combosOn) {
+    const pool = legs.map((l, i) => ({ l, i })).filter((x) => x.l.comboOk !== false && edge(x.l) > 0);
+    const m = pool.length;
+    const best = new Map<number, { mask: number; ev: number; p: number; d: number }>();
+    for (let mask = 1; mask < 1 << m; mask++) {
+      let k = 0, p = 1, d = 1;
+      for (let i = 0; i < m; i++) if (mask & (1 << i)) { k++; p *= pool[i]!.l.p; d *= pool[i]!.l.decimal; }
+      if (k < 2) continue;
+      const ev = p * d - 1, b = best.get(k);
+      if (ev > 0 && (!b || ev > b.ev)) best.set(k, { mask, ev, p, d });
+    }
+    // the recommendation's profit in each outcome, for the worth-to-you change
+    const recProfit = new Float64Array(out.prob.length);
+    for (let sIdx = 0; sIdx < out.prob.length; sIdx++) {
+      let g = 0; for (let j = 0; j < cur.fams.length; j++) g += rounded[j]! * cur.G[sIdx * cur.fams.length + j]!;
+      recProfit[sIdx] = g - recM.stake;
+    }
+    const ce = (extra: (s: number) => number) => {
+      let gr = 0;
+      for (let sIdx = 0; sIdx < out.prob.length; sIdx++) { const pr = out.prob[sIdx]!; if (pr > 0) gr += pr * Math.log(Math.max(W + recProfit[sIdx]! + extra(sIdx), 1e-300)); }
+      return Math.exp(gr) - W;
+    };
+    const base = ce(() => 0);
+    for (const [, b] of [...best.entries()].sort((x, y) => x[0] - y[0])) {
+      const ids = pool.filter((_, i) => b.mask & (1 << i)).map((x) => x.l.id);
+      const legMask = pool.filter((_, i) => b.mask & (1 << i)).reduce((a, x) => a | (1 << x.i), 0);
+      const aloneStake = W * Math.max(0, b.ev / (b.d - 1));
+      const win = (sIdx: number) => (out.masks[sIdx]! & legMask) === legMask;
+      // best added stake: the growth slope in the stake is decreasing, so bisect on its sign
+      const slope = (st: number) => {
+        let g = 0;
+        for (let sIdx = 0; sIdx < out.prob.length; sIdx++) {
+          const pr = out.prob[sIdx]!; if (!(pr > 0)) continue;
+          const r = win(sIdx) ? b.d - 1 : -1;
+          g += pr * r / (W + recProfit[sIdx]! + st * r);
+        }
+        return g;
+      };
+      let addStake = 0;
+      if (slope(0) > 0) {
+        let lo = 0, hi = Math.max(1e-9, (W + Math.min(...recProfit)) * 0.999);
+        if (slope(hi) > 0) lo = hi;
+        else for (let it = 0; it < 80; it++) { const mid = (lo + hi) / 2; if (slope(mid) > 0) lo = mid; else hi = mid; }
+        addStake = lo;
+      }
+      const stake = Math.max(minTicket, round(addStake, step));
+      const delta = ce((sIdx) => (win(sIdx) ? stake * (b.d - 1) : -stake)) - base;
+      parlays.push({ legIds: ids, decimal: b.d, p: b.p, ev: b.ev, aloneStake, addStake, stake, worthDelta: delta });
+    }
+  }
   const recommended: Structure = {
     id: "growth", label: recM.stake > 0 ? "Recommended" : "Bet nothing",
     note: recM.stake > 0 ? undefined : positive.length
       ? "The edges are too thin for this style and bankroll to beat keeping the money."
       : "No pick clears its break-even at these probabilities.",
-    stakes: toStakes(rounded, cur.fams), metrics: recM,
+    stakes: recStakes, metrics: recM,
   };
 
   // reference structures, all at the same total so they compare like for like
@@ -414,7 +516,7 @@ export function optimizeStructure(input: OptimizeInput): OptimizeResult {
     else merged.push(r);
   }
   return { outcomes: { count: out.prob.length }, comboSet: comboIds, kellyTotal: cur.kellyTotal,
-    capped: cur.kellyTotal > budget + 1e-9, recommended, references: merged, notes };
+    capped: cur.kellyTotal > budget + 1e-9, recommended, references: merged, fates, ideal, parlays, notes };
 }
 
 function roundStakes(x: Float64Array, fams: Family[], step: number, budget: number, minTicket: number): Float64Array {
