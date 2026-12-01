@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build --emptyOutDir false",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node tools/run-tests.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",

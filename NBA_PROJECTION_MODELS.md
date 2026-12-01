@@ -581,3 +581,15 @@ sports/{sport}/{league}/...`, `sports.core.api.espn.com/v2/sports/{sport}/league
 parser degrades to a neutral default instead of throwing if a field has moved — but
 step 8 of `NBA_INTEGRATION.md` (real end-to-end testing) is where you'll find out if
 anything has actually drifted, exactly like it was for the NFL rollout.
+
+## 2026-12-01: v6.4 frozen as a pre-registered test (no model change)
+
+- **The v6.4 engine and weights are frozen.** That covers Points 0.10, Assists 0.15, Steals 0.05, PRA 0.10 and Reb+Ast 0.05, with the disagreement weight.
+  - Rows logged from 12/1 are untouched by any fit, so the review around 12/22 is a clean out-of-time evaluation.
+  - That review is a checkpoint, not an automatic promotion.
+  - `tests/nba-engine.test.ts` fails if any of 42 golden projections or probabilities changes.
+- **Probability provenance and snapshots** are added around the engine (see `MODEL_GOVERNANCE.md`). They record how each probability was produced and never change one.
+- **The ESPN parser now keeps shooting attempts:**
+  - `fg3a`, `fga`, `ftm` and `fta` on game-log rows, plus the split halves in the box score.
+  - The made counts the engine reads are unchanged.
+  - This is input for the planned threes rebuild (3PA × regressed 3P%).

@@ -316,3 +316,11 @@ Anytime TD is one-sided (DK posts only "Yes"), so its posted price still carried
 - **Props conditional on playing.** A prop is void on a DNP, so his own prop projections no longer scale by expected availability: questionable 0.85 → 1, doubtful 0.30 → 0.9, OUT 0. `propPlayFactor` in engine.ts; the analysis view shows it.
 - **Weights set to the measured information slope**, the NBA and NHL method. All v4 rows 11/15-11/30, about 2,500 rows: pooled +0.11 ± 0.11. Receiving Yards +0.27 ± 0.25 → 0.15; Kicking Points +1.96 ± 0.64 (41 rows) → 0.15; Receptions −0.13 ± 0.24 → 0.05; everything else 0.10. The 0.35-0.45 weights before had no measured basis, and NFL flags lost 10% over 541 bets, 11/22-11/30.
 - **Biases seen on 16 games, not yet corrected** (too few games). Actual/projected: Receiving Yards 1.16, Receptions 1.06, Field Goals Made 1.13, Pass TDs 0.77. These need the nflverse replay (see the 11/30 review).
+
+## v4.4 (nfl-v4.4-2026-12-01): Option A, production at the market
+
+- **Production weights 0 for every market.** Pricing comes from the consensus where at least 2 other books price both sides of the line, else DK no-vig. Anytime TD uses its one-sided de-vig.
+- **Why.** Held out of time, the weighted markets measured +0.12 ± 0.21 (9 games) and +0.06 ± 0.16 (12 games), game-clustered. That isn't enough to support any weight. At full weight the raw model is far worse than the market: −45 ± 18 log-loss per 1,000 rows.
+- **The v4.3 weights become the shadow policy** (`SHADOW_KEEP`, label `nfl-v4.3-weights`). They are logged on every row as `shadowP` and scored on the same rows, but never shown as a flag.
+- **The projection and raw probability are unchanged** and are still shown and logged.
+- **The way forward** is the planned rebuild, not weight tuning: the nflverse season replay, dispersion, and an opportunity budget. The promotion gate is in `MODEL_GOVERNANCE.md`.

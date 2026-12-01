@@ -1,7 +1,7 @@
 /* NHL sport adapter for the shared SportApp shell (same shape as sports/mlb/adapter.tsx). */
 import { ALL_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, GOALIE_PROPS, ODDS_TESTING_LIMIT, SKATER_PROPS, STAT_ORDER, TREND_PROPS, SIGNAL_RULES, isLineType, matchesQuery } from "./config";
 import { buildGameLineEntries, buildTrendCard, espnSeasonFor, fetchEventOdds, fetchGameResult, fetchOddsEvents, fetchPlayerAnalysisProfile, fetchPlayerLogs, fetchRoster, fetchSchedule, fetchTeamStats, findPlayerInSlate, matchCurrentOdds, matchEvent, oddsDebug, parseEventOdds, parseGameOdds, playerTeam, searchPlayers, statFor, trendValueForGame } from "./data";
-import { HOME_ICE, MODEL_VERSION, evalBet, fractionRemaining, gameProbs, gameLambdas, goalieFactor, goalieRates, projectProp, skaterRates, teamRates } from "./engine";
+import { CALIB_KEEP, HOME_ICE, MODEL_VERSION, SHADOW_KEEP, SHADOW_LABEL, evalBet, fractionRemaining, gameProbs, gameLambdas, goalieFactor, goalieRates, projectProp, skaterRates, teamRates } from "./engine";
 import { LG } from "./config";
 import { loadNhlMatchupData, nhlMatchupInputs } from "./matchups";
 import { gradeBet, pct } from "../../core/math";
@@ -10,6 +10,13 @@ import { createStorage } from "../../core/storage";
 import { logSections } from "../../core/playerLog";
 
 const storage = createStorage("nhlef", MODEL_VERSION, {});
+/* probability policy (core/provenance.ts), Option A: production at the market, v3.4 weights as the shadow */
+const policy = {
+  id: "nhl-optionA-market",
+  validation: (t) => (CALIB_KEEP[t] == null ? "unvalidated" : CALIB_KEEP[t] > 0 ? "pre-registered" : "market-only"),
+  shadowKeep: (t) => (SHADOW_KEEP[t] != null ? SHADOW_KEEP[t] : null), shadowLabel: SHADOW_LABEL,
+  oneSided: new Set(), isLineType,
+};
 
 /* run async jobs with a concurrency cap (ESPN is fast, but ~50 game logs per game is a lot at once) */
 async function pool(items, n, fn) {
@@ -266,7 +273,7 @@ const NHL = {
     },
   },
   config: { ALL_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, ODDS_TESTING_LIMIT, isLineType, matchesQuery, STAT_ORDER, TREND_PROPS, SIGNAL_RULES },
-  storage,
+  storage, policy,
   api: { fetchSchedule, fetchOddsEvents, fetchEventOdds, matchEvent, oddsDebug, parseEventOdds, parseGameOdds, matchCurrentOdds, buildGameLineEntries, fetchGameResult, searchPlayers, fetchPlayerAnalysisProfile, findPlayerInSlate, buildTrendCard },
   model: { projectProp },
   loadGameDetail, buildPropEntries, analysisCtx, trendSubjects,

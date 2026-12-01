@@ -1,12 +1,23 @@
 /* A sport's Model page: how the model has done on every play it priced, read from the board log.
    This is the calibration view. Tracked-bet results live in the hub (My stats); nothing here reads them.
-   It also holds the board log tools: settle, download as CSV, clear. */
+   It also holds the board log tools: settle, download as CSV, clear, and the snapshot download.
+   2026-12-01: by default it scores one row per outcome and side, the first line logged that day. The board log
+   stores a new row whenever the line moves, so the same result could be counted two or three times. */
 import React, { useMemo, useState } from "react";
 import { Download, RefreshCw, Trash2 } from "lucide-react";
 import { Btn, Edge, Empty, Panel, Stat, Th, cmp, cx, fDay, fPct, fSigned, tone } from "../ui/kit";
 import { Calibration } from "../ui/charts";
 
 const EDGE_BANDS = [["Below 0%", -9, 0], ["0 to 2%", 0, 0.02], ["2 to 5%", 0.02, 0.05], ["5 to 10%", 0.05, 0.1], ["10% and up", 0.1, 9]];
+// one row per (date, game, player, market, side): the first line logged, so a moved line doesn't count the same outcome twice
+export function firstPerOutcome(rows) {
+  const best = new Map();
+  for (const r of rows) {
+    const k = `${r.date}|${r.gamePk}|${r.playerId || "game"}|${r.type}|${r.side}`, cur = best.get(k);
+    if (!cur || String(r.loggedAt || "") < String(cur.loggedAt || "")) best.set(k, r);
+  }
+  return [...best.values()];
+}
 const profit = (r) => (r.result === "won" ? (Number(r.odds) > 0 ? Number(r.odds) / 100 : 100 / -Number(r.odds)) : -1);
 
 function measure(rows, statOrder) {
@@ -25,10 +36,11 @@ function measure(rows, statOrder) {
   return { all: agg(graded), buckets, markets, edges, days: Object.entries(days).sort(), graded: graded.length, open: rows.filter((r) => !r.settled).length, versions };
 }
 
-export function ModelPage({ sport, rows, settling, message, onSettle, onDownload, onClear }) {
+export function ModelPage({ sport, rows, settling, message, onSettle, onDownload, onDownloadSnapshots, onClear }) {
   const [msort, setMsort] = useState({ k: "n", d: -1 });
   const [version, setVersion] = useState("all");
-  const scoped = useMemo(() => (version === "all" ? rows : rows.filter((r) => r.modelVersion === version)), [rows, version]);
+  const [cohort, setCohort] = useState("outcome");
+  const scoped = useMemo(() => { const v = version === "all" ? rows : rows.filter((r) => r.modelVersion === version); return cohort === "outcome" ? firstPerOutcome(v) : v; }, [rows, version, cohort]);
   const m = useMemo(() => measure(scoped, sport.config.STAT_ORDER), [scoped, sport]);
   const versions = useMemo(() => [...new Set(rows.map((r) => r.modelVersion).filter(Boolean))], [rows]);
   const maxDay = Math.max(1, ...m.days.map((d) => d[1]));
@@ -39,9 +51,11 @@ export function ModelPage({ sport, rows, settling, message, onSettle, onDownload
         <div className="h2">How the {sport.meta.title} model has performed</div>
         <div className="note">Measured on every priced play in the board log, not only the bets you tracked. Current model version {sport.storage.MODEL_VERSION}.</div>
       </div>
+      <select className="field" aria-label="Rows scored" title="The board log adds a row whenever a line moves. One per outcome scores the first line logged for each result, so nothing is counted twice." value={cohort} onChange={(e) => setCohort(e.target.value)}><option value="outcome">One row per outcome</option><option value="all">Every logged line</option></select>
       {versions.length > 1 ? <select className="field" aria-label="Model version" value={version} onChange={(e) => setVersion(e.target.value)}><option value="all">All model versions</option>{versions.map((v) => <option key={v} value={v}>{v}</option>)}</select> : null}
       <Btn disabled={settling || !rows.length} onClick={onSettle} title={`Grade every logged play for finished games. Uses the free ${sport.meta.statsSource}, no odds credits.`}><RefreshCw />{settling ? "Settling" : "Settle board log"}</Btn>
       <Btn disabled={!rows.length} onClick={onDownload} title="Download every logged play with its model probability, edge, projection and result"><Download />Download CSV</Btn>
+      {onDownloadSnapshots ? <Btn onClick={onDownloadSnapshots} title="Download every stored snapshot: each pull's forecast and price where something changed, the last time each quote was still seen, and the price each bet was tracked at"><Download />Snapshots CSV</Btn> : null}
       <Btn kind="danger" disabled={!rows.length} onClick={onClear} title="Delete every board log entry for this sport"><Trash2 />Clear log</Btn>
     </div>
   );
@@ -57,7 +71,7 @@ export function ModelPage({ sport, rows, settling, message, onSettle, onDownload
       {tools}
       {message ? <p className="note">{message}</p> : null}
       <div className="stats">
-        <Stat k="Plays logged" v={<span className="num">{scoped.length.toLocaleString()}</span>} s={`${m.days.length} slate day${m.days.length === 1 ? "" : "s"}`} />
+        <Stat k={cohort === "outcome" ? "Outcomes logged" : "Plays logged"} v={<span className="num">{scoped.length.toLocaleString()}</span>} s={`${m.days.length} slate day${m.days.length === 1 ? "" : "s"}`} />
         <Stat k="Graded" v={<span className="num">{m.graded.toLocaleString()}</span>} s={`${m.open.toLocaleString()} still open`} />
         <Stat k="Model said, on average" v={<span className="num">{fPct(m.all.model)}</span>} s={m.graded ? `Actually hit ${fPct(m.all.actual)}` : "Nothing graded yet"} />
         <Stat k="Plays flagged +EV" v={<span className="num">{m.all.evN.toLocaleString()}</span>} s={m.all.evN ? `Hit ${fPct(m.all.evHit)}` : "None graded yet"} />

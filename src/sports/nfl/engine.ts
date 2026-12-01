@@ -20,7 +20,7 @@ export function liveProbabilityOver(family, seed, params, currentTotal, line) {
 // for football yet, so every category starts at a conservative, uniform "trust the market a lot"
 // weight. Retune per-category from the Stats tab exactly the way MLB did — do NOT hand-tune
 // these from vibes; wait for graded volume.
-export const MODEL_VERSION = "nfl-v4.3-2026-11-30";   // v4.3: props conditional on playing, weights refit. v4.2: priced against the market consensus of other books (core/consensus.ts). v4.1: Anytime TD one-sided de-vig. Bump on every model change (part of every board-log id). v3: opponent positional matchups (nflverse weekly stats). v4: replay-fit priors / shrinkage / spreads, QB volume from starts
+export const MODEL_VERSION = "nfl-v4.4-2026-12-01";   // v4.4: Option A, production weights 0 (v4.3 weights kept as the shadow policy). v4.3: props conditional on playing, weights refit. v4.2: priced against the market consensus of other books (core/consensus.ts). v4.1: Anytime TD one-sided de-vig. Bump on every model change (part of every board-log id). v3: opponent positional matchups (nflverse weekly stats). v4: replay-fit priors / shrinkage / spreads, QB volume from starts
 /* v4 (2026-11-12): every prior, shrink weight and spread refit by replaying the 2025 season week by week from
    nflverse box scores (inputs built only from earlier weeks, the way the page builds them; the app's own
    projections match the replay at a median ratio of 1.000) and checked on 2026 weeks 1-9 (held out).
@@ -37,18 +37,33 @@ export const MODEL_VERSION = "nfl-v4.3-2026-11-30";   // v4.3: props conditional
    the rest within noise. Empirical-Bayes shrunk, rounded to 0.05. The 0.35-0.45 weights before had no measured
    basis, and NFL flags lost 10% over 541 (11/22-11/30). Game lines: no measurement yet (16 games), set to the
    pooled value. Refit weekly. */
+/* v4.4 (2026-12-01): Option A of the joint plan. Held out of time the weighted markets measured +0.12 +/- 0.21
+   (9 games) and +0.06 +/- 0.16 (12 games), so no weight can be supported yet, and the raw model at full weight is
+   far worse than the market (log-loss -45 +/- 18 per 1,000 rows). Production prices every NFL market at the market
+   (consensus where credible, else DK no-vig; Anytime TD at its one-sided de-vig) and the v4.3 weights run as the
+   shadow policy (SHADOW_KEEP), logged on every row as shadowP. Progress has to come from the planned rebuild
+   (dispersion, opportunity budget); the promotion gate is in MODEL_GOVERNANCE.md. */
 export const CALIB_KEEP = {
+  "Pass Yards": 0, "Pass TDs": 0, "Interceptions": 0, "Pass Completions": 0, "Pass Attempts": 0, "Longest Completion": 0,
+  "Rush Yards": 0, "Rush TDs": 0, "Longest Rush": 0,
+  "Receptions": 0, "Receiving Yards": 0, "Receiving TDs": 0, "Longest Reception": 0,
+  "Anytime TD": 0, "Kicking Points": 0, "Field Goals Made": 0, "Sacks": 0, "Def. Interceptions": 0,
+  "Spread": 0, "Total": 0, "Moneyline": 0,
+};
+export const SHADOW_KEEP = {
   "Pass Yards": 0.10, "Pass TDs": 0.10, "Interceptions": 0.10, "Pass Completions": 0.10, "Pass Attempts": 0.10, "Longest Completion": 0.10,
   "Rush Yards": 0.10, "Rush TDs": 0.10, "Longest Rush": 0.10,
   "Receptions": 0.05, "Receiving Yards": 0.15, "Receiving TDs": 0.10, "Longest Reception": 0.10,
   "Anytime TD": 0.10, "Kicking Points": 0.15, "Field Goals Made": 0.10, "Sacks": 0.10, "Def. Interceptions": 0.10,
   "Spread": 0.10, "Total": 0.10, "Moneyline": 0.10,
 };
+export const SHADOW_KEEP_DEFAULT = 0.10;
+export const SHADOW_LABEL = "nfl-v4.3-weights";
 export const EXPERIMENTAL_TYPES = new Set(["Spread", "Total", "Moneyline", "Longest Completion", "Longest Rush", "Longest Reception", "Kicking Points", "Field Goals Made", "Sacks", "Def. Interceptions"]);
 // 2026-11-16: Anytime TD is one-sided (Yes only), so its posted price still carries the hold. Power de-vig
 // (core/math oneSidedFair), gamma fitted on the board logs (256 settled ATD rows: hit 0.865x implied -> gamma 1.12).
 export const ONE_SIDED_GAMMA = { "Anytime TD": 1.12 };
-export const CALIB_KEEP_DEFAULT = 0.1;
+export const CALIB_KEEP_DEFAULT = 0;   // v4.4 (was 0.1)
 export function keepFor(type) { return (type != null && CALIB_KEEP[type] != null) ? CALIB_KEEP[type] : CALIB_KEEP_DEFAULT; }
 export function calibrateToMarket(p, market, type) { return (p == null || market == null) ? p : clamp(market + keepFor(type) * (p - market), 0.001, 0.999); }
 

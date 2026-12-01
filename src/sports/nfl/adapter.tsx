@@ -4,7 +4,7 @@
 import { loadMatchupData, matchupInputs } from "./matchups";
 import { ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, HOME_FIELD_MULT, LG_PPG, ODDS_SPORT, ODDS_SPORT_PRESEASON, ODDS_TESTING_LIMIT, STADIUMS, SIGNAL_RULES, isLineType, matchesQuery } from "./config";
 import { GAMELOG_ROWS, ESPN_WEB, TREND_PROPS, actualFor, buildGameLineEntries, buildTrendCard, fetchAthleteGamelog, fetchDepthChart, fetchEventOdds, fetchGameSummary, fetchLongCmpForEventTrySeasons, fetchOddsEvents, fetchRoster, fetchScheduleByDate, fetchStandings, fetchTeamStats, fetchWeather, gradeLine, jget, matchCurrentOdds, matchEvent, normName, parseEventOdds, parseGameOdds, searchPlayers, trendValueForGame } from "./data";
-import { MODEL_VERSION, propPlayFactor, evalBet, gameProbs, projectProp } from "./engine";
+import { CALIB_KEEP, MODEL_VERSION, ONE_SIDED_GAMMA, SHADOW_KEEP, SHADOW_KEEP_DEFAULT, SHADOW_LABEL, propPlayFactor, evalBet, gameProbs, projectProp } from "./engine";
 import { analysisCtx, featuredFromRosterAndDepth, playerCtx, posKey, propsForKind, propsForPos, rosterSpot } from "./context";
 import { createStorage } from "../../core/storage";
 import { clamp, gradeBet } from "../../core/math";
@@ -35,6 +35,13 @@ function migrateRecord(r) {
   return date ? { ...r, date } : (r.date == null && r.week != null ? { ...r, date: r.week } : r);
 }
 const storage = createStorage("nfief", MODEL_VERSION, {}, migrateRecord);   // nfief_* keys (unchanged)
+/* probability policy (core/provenance.ts), Option A: production at the market, v4.3 weights as the shadow */
+const policy = {
+  id: "nfl-optionA-market",
+  validation: (t) => (CALIB_KEEP[t] == null ? "unvalidated" : CALIB_KEEP[t] > 0 ? "pre-registered" : "market-only"),
+  shadowKeep: (t) => (SHADOW_KEEP[t] != null ? SHADOW_KEEP[t] : SHADOW_KEEP_DEFAULT), shadowLabel: SHADOW_LABEL,
+  oneSided: new Set(Object.keys(ONE_SIDED_GAMMA)), isLineType,
+};
 
 /* the odds feed splits preseason into its own sport key; follow the loaded date's games */
 let currentSportKey = ODDS_SPORT;
@@ -324,7 +331,7 @@ const NFL = {
     },
   },
   config: { ALL_PROPS: ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, ODDS_TESTING_LIMIT, isLineType, matchesQuery, STAT_ORDER: CATEGORY_ORDER, TREND_PROPS, SIGNAL_RULES },
-  storage,
+  storage, policy,
   api: {
     fetchSchedule: fetchScheduleForDate,
     fetchOddsEvents: () => fetchOddsEvents(currentSportKey),

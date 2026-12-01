@@ -3,6 +3,8 @@
    createStorage("mlbef", ...) -> mlbef_mybets_v1, mlbef_boardlog_db, etc.
    migrateRecord (optional): applied to each stored bet and board-log row when it is loaded, for a sport
    whose older records predate this shared format (old NFL records stored their slate as a week key). */
+import { createSnapshotStore } from "./snapshots";
+
 export function createStorage(prefix, MODEL_VERSION, DEFAULT_BOOK_OVERRIDES = {}, migrateRecord = null) {
   const migrate = (rows) => (migrateRecord && Array.isArray(rows) ? rows.map((r) => (r ? migrateRecord(r) : r)) : rows);
   const LS_BETS = `${prefix}_mybets_v1`;
@@ -15,6 +17,9 @@ export function createStorage(prefix, MODEL_VERSION, DEFAULT_BOOK_OVERRIDES = {}
   const BOARD_DB_NAME = `${prefix}_boardlog_db`;
   const BOARD_DB_STORE = "kv";
   const BOARD_DB_KEY = "boardLog";
+  // every later observation of a selection (core/snapshots.ts): a separate store, so the board log's first-seen
+  // semantics, its settlement and the Model tab's counts are unchanged
+  const snapshots = createSnapshotStore(prefix);
   function loadBets() { try { return migrate(JSON.parse(localStorage.getItem(LS_BETS)) || []); } catch { return []; } }
   function saveBets(b) { try { localStorage.setItem(LS_BETS, JSON.stringify(b)); } catch { /* storage unavailable */ } }
   function loadCredits() { try { const v = localStorage.getItem(LS_CREDITS); return v == null || v === "" ? null : +v; } catch { return null; } }
@@ -188,7 +193,13 @@ export function createStorage(prefix, MODEL_VERSION, DEFAULT_BOOK_OVERRIDES = {}
           fairP: e.fairP != null ? +Number(e.fairP).toFixed(4) : null,
           fairBooks: e.fairBooks != null ? e.fairBooks : null,
           bookModelP: e.bookModelP != null ? +Number(e.bookModelP).toFixed(4) : null,
-          // settlement (filled later)
+          // provenance (core/provenance.ts, 2026-12-01): where the probability came from. Rows logged before then
+          // have none of these; nothing is back-filled.
+          book: e.book || null, quoteAt: e.quoteAt || null, policy: e.policy || null, refSource: e.refSource || null,
+          effW: e.effW != null ? e.effW : null, validation: e.validation || null,
+          shadowP: e.shadowP != null ? +Number(e.shadowP).toFixed(4) : null, shadowLabel: e.shadowLabel || null,
+          cond: e.cond || null, settleRule: e.settleRule || null,
+          // settlement (filled later). actualStat = the sporting outcome; result = the sportsbook settlement
           settled: false,
           actualStat: null,
           result: null,        // "won" | "lost" | "push" | "void"
@@ -232,5 +243,5 @@ export function createStorage(prefix, MODEL_VERSION, DEFAULT_BOOK_OVERRIDES = {}
     if (changed) saveBoardLog(updated);
   }
 
-  return { MODEL_VERSION, LS_BETS, LS_CREDITS, LS_BOARD_LOG, BOARD_DB_KEY, loadBets, saveBets, loadCredits, loadShowCoverage, saveShowCoverage, loadBookOverrides, saveBookOverrides, idbDel, boardLogReady, loadBoardLog, saveBoardLog, onBoardLogChange, resetBoardLogCache, getBoardLogSaveError, appendBoardLog, settleBoardLog };
+  return { MODEL_VERSION, LS_BETS, LS_CREDITS, LS_BOARD_LOG, BOARD_DB_KEY, snapshots, loadBets, saveBets, loadCredits, loadShowCoverage, saveShowCoverage, loadBookOverrides, saveBookOverrides, idbDel, boardLogReady, loadBoardLog, saveBoardLog, onBoardLogChange, resetBoardLogCache, getBoardLogSaveError, appendBoardLog, settleBoardLog };
 }

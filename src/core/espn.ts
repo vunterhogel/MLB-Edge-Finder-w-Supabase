@@ -17,6 +17,20 @@ export function toMinutes(v) {
   return num(s);
 }
 
+/* ESPN sends shooting as "made-attempted" ("2-5") under a combined name ("threePointFieldGoalsMade-
+   threePointFieldGoalsAttempted"). The combined name keeps the made count exactly as before (num("2-5") = 2), and
+   (2026-12-01) both halves are also stored under their own names, so attempts (3PA, FGA, FTA) are no longer
+   thrown away. Pure; returns the object it was given. */
+export function putStat(s, name, raw, conv = num) {
+  s[name] = conv(raw);
+  const parts = String(name).split("-"), m = String(raw ?? "").trim().match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/);
+  if (parts.length === 2 && m) {
+    if (s[parts[0]] == null) s[parts[0]] = Number(m[1]);
+    if (s[parts[1]] == null) s[parts[1]] = Number(m[2]);
+  }
+  return s;
+}
+
 /* Athlete gamelog -> one row per game, newest first:
    { eventId, date, atVs: "vs"|"@", opp, oppId, result, score, postseason, s: { statName: value } }.
    ESPN keeps the per-game numbers under seasonTypes[].categories[].events[] and the game metadata in
@@ -37,7 +51,7 @@ export async function fetchGamelog(sport, athleteId, season = null) {
         if (!ev || !ev.stats || ev.eventId == null) continue;
         const m = meta[ev.eventId] || {};
         const s = {};
-        names.forEach((n, i) => { s[n] = n === "timeOnIcePerGame" ? toMinutes(ev.stats[i]) : num(ev.stats[i]); });
+        names.forEach((n, i) => { putStat(s, n, ev.stats[i], n === "timeOnIcePerGame" ? toMinutes : num); });
         rows.push({
           eventId: String(ev.eventId), date: m.gameDate || null, atVs: m.atVs || null,
           opp: (m.opponent && m.opponent.abbreviation) || null, oppId: m.opponent ? String(m.opponent.id) : null,
@@ -66,7 +80,7 @@ export async function fetchSummary(sport, eventId) {
         const id = a.athlete && String(a.athlete.id);
         if (!id) continue;
         const p = (players[id] = players[id] || { group: cat.name, teamId, scratched: !!a.athlete.scratched });
-        (a.stats || []).forEach((v, i) => { const k = keys[i]; if (k) p[k] = /timeOnIce/i.test(k) ? toMinutes(v) : num(v); });
+        (a.stats || []).forEach((v, i) => { const k = keys[i]; if (k) putStat(p, k, v, /timeOnIce/i.test(k) ? toMinutes : num); });
       }
     }
   }

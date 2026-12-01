@@ -5,7 +5,11 @@
      - My Bets:   every open tracked bet
    Combined probability assumes the legs are independent (P = product of each leg's p). That's standard
    parlay math, but it overstates the edge for same-game legs, which are correlated in reality; those
-   parlays are flagged SGP so their EV reads as optimistic. */
+   parlays are flagged SGP so their EV reads as optimistic.
+   2026-12-01: every leg carries its probability provenance (core/provenance.ts) for the Picks Optimizer: the raw
+   model, the consensus, the reference used, the effective model weight, validation status, shadow price and
+   conditioning. The combining math below is unchanged (the joint-probability and portfolio engine is a separate,
+   standalone module). fairP here stays the product of the bet book's own no-vig prices: the price you can bet. */
 import { deriveBet } from "../core/bets";
 
 /* ---------------- odds helpers ---------------- */
@@ -33,6 +37,11 @@ function makeLeg(sport, x) {
     playerId: String(x.playerId ?? ""), name: x.name || "", type: x.type || "", line: String(x.line ?? ""), side: x.side || "",
     odds: num(x.odds), novig: num(x.novig), modelP: num(x.modelP), edge: num(x.edge), ev: num(x.ev), proj: num(x.proj),
     book: x.book || null, live: !!x.live, isLine: !!x.isLine,
+    // provenance (null on rows / bets from before 2026-12-01)
+    rawModelP: num(x.rawModelP), consensusP: num(x.fairP), consensusBooks: num(x.fairBooks), modelVersion: x.modelVersion || null,
+    policy: x.policy || null, refSource: x.refSource || null, effW: num(x.effW), validation: x.validation || null,
+    shadowP: num(x.shadowP), cond: x.cond || (x.isLine ? "game" : "if-plays"), settleRule: x.settleRule || null,
+    quoteAt: x.quoteAt || null, pricedAt: x.pricedAt || x.loggedAt || null,
     settled: !!x.settled, result: x.result || null, actualStat: x.actualStat ?? null,
   };
 }
@@ -41,7 +50,8 @@ function makeLeg(sport, x) {
 export function boardLogLegs(sport, rows) {
   const isLine = sport.config.isLineType;
   return (rows || []).filter((r) => !r.settled).map((r) => makeLeg(sport.id, {
-    ...r, source: "board", modelP: r.calibratedP ?? r.rawModelP,
+    // the production (calibrated) probability only: a raw model probability is never used as if it were calibrated
+    ...r, source: "board", modelP: r.calibratedP ?? null,
     edge: r.edge ?? (r.calibratedP != null && r.novig != null ? r.calibratedP - r.novig : null), isLine: isLine(r.type),
   }));
 }

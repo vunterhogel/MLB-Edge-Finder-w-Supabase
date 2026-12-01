@@ -21,15 +21,22 @@ const POS = ["G", "F", "C"];
 const posOf = (p) => { const s = String(p || "").toUpperCase(); return s === "C" ? "C" : s.endsWith("F") || s === "F" ? "F" : s.endsWith("G") || s === "G" ? "G" : null; };
 const day = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d || "").slice(0, 10));
 
-/* one compact row per team per regular-season game: that team's possessions, the game's pace, and what
-   its players produced by position (the opponent's defense allowed it) */
+export const TEAM_COLUMNS = ["game_id", "season_type", "game_date", "team_id", "opponent_team_id", "field_goals_attempted", "offensive_rebounds", "total_turnovers", "turnovers", "free_throws_attempted"];
+export const PLAYER_COLUMNS = ["game_id", "season_type", "game_date", "athlete_id", "team_id", "opponent_team_id", "minutes", "points", "rebounds", "assists", "three_point_field_goals_made", "steals", "blocks", "turnovers", "starter", "athlete_position_abbreviation", "did_not_play"];
 async function loadSeason(season) {
   const [pb, tb] = await Promise.all([
     fetchViaProxy(`${BASE}/espn_nba_player_boxscores/player_box_${season}.parquet`, "buffer"),
     fetchViaProxy(`${BASE}/espn_nba_team_boxscores/team_box_${season}.parquet`, "buffer"),
   ]);
-  const teams = await readParquet(tb, ["game_id", "season_type", "game_date", "team_id", "opponent_team_id", "field_goals_attempted", "offensive_rebounds", "total_turnovers", "turnovers", "free_throws_attempted"]);
-  const players = await readParquet(pb, ["game_id", "season_type", "game_date", "athlete_id", "team_id", "opponent_team_id", "minutes", "points", "rebounds", "assists", "three_point_field_goals_made", "steals", "blocks", "turnovers", "starter", "athlete_position_abbreviation", "did_not_play"]);
+  const teams = await readParquet(tb, TEAM_COLUMNS);
+  const players = await readParquet(pb, PLAYER_COLUMNS);
+  return buildSeasonData(teams, players);
+}
+/* one compact row per team per regular-season game: that team's possessions, the game's pace, and what
+   its players produced by position (the opponent's defense allowed it).
+   The pure part of loadSeason (2026-12-01: split out unchanged so the season replay, tools/replay/nba-season.ts,
+   builds the engine's inputs with exactly this code from box scores cut to the games before each date). */
+export function buildSeasonData(teams, players) {
   const poss = new Map(); // game_id:team -> possessions
   for (const t of teams) {
     if (t.season_type !== 2) continue;

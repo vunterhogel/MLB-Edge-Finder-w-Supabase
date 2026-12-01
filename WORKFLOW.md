@@ -5,6 +5,14 @@
 - **StackBlitz** → test/edit (`https://stackblitz.com/github/vunterhogel/MLB-Edge-Finder-w-Supabase`)
 - **Supabase** → backend (`https://jkpctgapbsyzqjfiiuoe.supabase.co`)
 
+## Before pushing: run the tests
+
+```bash
+npm test
+```
+
+Every test should pass. `tests/nba-engine.test.ts` fails if anything changes what the frozen NBA v6.4 engine produces (see `MODEL_GOVERNANCE.md`).
+
 ## After Claude makes changes (push to GitHub)
 
 ```bash

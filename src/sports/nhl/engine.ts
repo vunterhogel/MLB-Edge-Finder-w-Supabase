@@ -8,7 +8,7 @@
 import { clamp, evPerUnit, impliedProb, negativeBinomialProbabilityOver, noVigProb, poiCdf, poiPmf, probToAmerican } from "../../core/math";
 import { LG, PRIOR, PRIOR_SEASON_MAX, PRIOR_SEASON_WEIGHT, SHRINK_G } from "./config";
 
-export const MODEL_VERSION = "nhl-v3.4-2026-11-30";   // v3.4: weights refit on all v3 rows. v3.3:   // v3.3: priced against the market consensus of other books (core/consensus.ts)   // v3.1: calibration weights refit on v3 board logs
+export const MODEL_VERSION = "nhl-v3.5-2026-12-01";   // v3.5: Option A, production weights 0 (v3.4 weights kept as the shadow policy), unknown markets priced at the market. v3.4: weights refit on all v3 rows. v3.3: priced against the market consensus of other books (core/consensus.ts). v3.1: calibration weights refit on v3 board logs
 /* v3 (2026-11-12): skater base rates rebuilt. v2 shrank every skater's per-game rates 25-30 games toward a league-average forward /
    defenseman, so the players books post props on (top six, power play) were projected 15-30% low on points
    and assists and nearly every flag was an under. v3 projects ice time from recent games, works in per-60
@@ -47,8 +47,20 @@ export const REG_SHARE = 0.97;          // share of a team's goals scored in reg
    exists, else DK no-vig). 11/21-11/30 alone: Points -0.66 +/- 0.46, Assists -0.63 +/- 0.47, SOG +0.46 +/- 0.46.
    Whole window: Points -0.02 +/- 0.29, Assists -0.02 +/- 0.31, SOG +0.34 +/- 0.28, pooled +0.08 +/- 0.17, no
    between-market spread -> 0.08 for skater props (v3.2's 0.40 rested on the first week alone). Saves 0. */
-export const CALIB_KEEP = { "Shots on Goal": 0.08, "Points": 0.08, "Goals": 0.08, "Assists": 0.08, "Power Play Points": 0.08, "Saves": 0.00, "Moneyline": 0.00, "Puck Line": 0.00, "Total": 0.00 };
-export const keepFor = (t) => (CALIB_KEEP[t] != null ? CALIB_KEEP[t] : 0.4);
+/* v3.5 (2026-12-01): Option A of the joint plan (Hunter, ChatGPT, Claude). Held out of time, the skater weights failed:
+   fit on 11/12-11/18 the lean measured +0.38 +/- 0.27, on 11/21-11/30 it measured -0.28 +/- 0.29 (game-clustered),
+   and at the current information level (pooled about +0.08) a 0.08 weight could never be validated. So production
+   prices every NHL market at the market (consensus where credible, else DK no-vig) and the v3.4 weights run as the
+   shadow policy (SHADOW_KEEP): logged on every row as shadowP and scored on the same rows, never shown as a flag.
+   The model's own projection and raw probability are still computed, shown and logged. A weight comes back only
+   through the promotion gate (MODEL_GOVERNANCE.md): held-out slope lower bound above w/2, a calendar floor, a
+   held-out log-loss check. Markets with no configured weight are priced at the market and labeled unvalidated
+   (through v3.4 they silently got 0.40). */
+export const CALIB_KEEP = { "Shots on Goal": 0, "Points": 0, "Goals": 0, "Assists": 0, "Power Play Points": 0, "Saves": 0, "Moneyline": 0, "Puck Line": 0, "Total": 0 };
+export const CALIB_KEEP_DEFAULT = 0;
+export const SHADOW_KEEP = { "Shots on Goal": 0.08, "Points": 0.08, "Goals": 0.08, "Assists": 0.08, "Power Play Points": 0.08, "Saves": 0.00, "Moneyline": 0.00, "Puck Line": 0.00, "Total": 0.00 };
+export const SHADOW_LABEL = "nhl-v3.4-weights";
+export const keepFor = (t) => (CALIB_KEEP[t] != null ? CALIB_KEEP[t] : CALIB_KEEP_DEFAULT);
 export const calibrateToMarket = (p, market, type) => (p == null || market == null ? p : clamp(market + keepFor(type) * (p - market), 0.001, 0.999));
 
 /* ---------- skater rates ---------- */

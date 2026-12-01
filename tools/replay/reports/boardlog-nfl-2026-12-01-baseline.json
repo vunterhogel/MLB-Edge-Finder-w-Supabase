@@ -1,0 +1,772 @@
+{
+ "script": "boardlog-replay-1.0",
+ "sport": "nfl",
+ "generated": "2026-12-01T06:52:02.458618+00:00",
+ "git_commit": "c8cd0794040b7e0f9441402c14305361697dda11+uncommitted",
+ "inputs": [
+  {
+   "file": "nfl_1116.csv",
+   "sha256": "41cfd273b81dd86db33a7250bad81e9f354b4b24ee29b2189864d0852626bcf0",
+   "rows": 531
+  },
+  {
+   "file": "nfl_1119.csv",
+   "sha256": "24bee477e01173aea9505d65806f53bc49ca646a56cf19e5bba8e2bad5b62dcc",
+   "rows": 634
+  },
+  {
+   "file": "nfl.csv",
+   "sha256": "d3bd0a0793682bfa1024aac57724f57031e958746cffd4972810147d5ea81cb6",
+   "rows": 2131
+  }
+ ],
+ "pregame_rows_read": 3296,
+ "graded_rows": 2634,
+ "gate_parameters": {
+  "z_one_sided": 1.645,
+  "calendar_days": 21,
+  "min_games": 60,
+  "max_step": 0.1
+ },
+ "versions": {
+  "nfl-v3-2026-10-27": {
+   "rows_all_lines": 120,
+   "rows_outcome": 120,
+   "games": 1,
+   "dates": [
+    "2026-11-12",
+    "2026-11-12"
+   ],
+   "consensus_coverage": 0.0,
+   "accuracy": {
+    "book no-vig": {
+     "rows": 67,
+     "games": 1,
+     "logloss": 0.6659054314604301,
+     "brier": 0.2389947601492537,
+     "logloss_book_same_rows": 0.6659054314604301,
+     "gain_vs_book_x1000": 0.0,
+     "gain_se": NaN
+    },
+    "raw model": {
+     "rows": 67,
+     "games": 1,
+     "logloss": 0.7039278422751425,
+     "brier": 0.25231697104477613,
+     "logloss_book_same_rows": 0.6659054314604301,
+     "gain_vs_book_x1000": -38.022410814712266,
+     "gain_se": NaN
+    },
+    "production": {
+     "rows": 67,
+     "games": 1,
+     "logloss": 0.669117762857791,
+     "brier": 0.24097086089552242,
+     "logloss_book_same_rows": 0.6659054314604301,
+     "gain_vs_book_x1000": -3.212331397360825,
+     "gain_se": NaN
+    },
+    "_model_over_ref": {
+     "rows": 67,
+     "games": 1,
+     "gain_x1000": -3.212331397360825,
+     "se": NaN
+    }
+   },
+   "reliability": [
+    {
+     "bin": "0.4-0.5",
+     "rows": 32,
+     "predicted": 0.461359375,
+     "hit": 0.5
+    }
+   ],
+   "flags": {
+    "flags": 30,
+    "games": 1,
+    "flat_roi": -0.022367300809063868,
+    "roi_se": NaN,
+    "hit": 0.4666666666666667
+   },
+   "market_slopes": [
+    {
+     "type": "Anytime TD",
+     "b": NaN,
+     "se": NaN,
+     "rows": 14,
+     "games": 0
+    },
+    {
+     "type": "Field Goals Made",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Interceptions",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Kicking Points",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Longest Completion",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Longest Reception",
+     "b": NaN,
+     "se": NaN,
+     "rows": 6,
+     "games": 0
+    },
+    {
+     "type": "Longest Rush",
+     "b": NaN,
+     "se": NaN,
+     "rows": 4,
+     "games": 0
+    },
+    {
+     "type": "Pass Attempts",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Pass Completions",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Pass TDs",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Pass Yards",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Receiving Yards",
+     "b": NaN,
+     "se": NaN,
+     "rows": 10,
+     "games": 0
+    },
+    {
+     "type": "Receptions",
+     "b": NaN,
+     "se": NaN,
+     "rows": 10,
+     "games": 0
+    },
+    {
+     "type": "Rush Yards",
+     "b": NaN,
+     "se": NaN,
+     "rows": 4,
+     "games": 0
+    }
+   ],
+   "pooled_slope": {
+    "pooled": NaN,
+    "pooled_se": NaN,
+    "between_market_sd": NaN
+   }
+  },
+  "nfl-v4-2026-11-12": {
+   "rows_all_lines": 396,
+   "rows_outcome": 396,
+   "games": 4,
+   "dates": [
+    "2026-11-15",
+    "2026-11-15"
+   ],
+   "consensus_coverage": 0.0,
+   "accuracy": {
+    "book no-vig": {
+     "rows": 221,
+     "games": 4,
+     "logloss": 0.6646456845746476,
+     "brier": 0.23720063149321263,
+     "logloss_book_same_rows": 0.6646456845746476,
+     "gain_vs_book_x1000": 0.0,
+     "gain_se": 0.0
+    },
+    "raw model": {
+     "rows": 221,
+     "games": 4,
+     "logloss": 0.6983527905409181,
+     "brier": 0.25011285497737556,
+     "logloss_book_same_rows": 0.6646456845746476,
+     "gain_vs_book_x1000": -33.707105966270525,
+     "gain_se": 6.204462054137253
+    },
+    "production": {
+     "rows": 221,
+     "games": 4,
+     "logloss": 0.670177468064158,
+     "brier": 0.2389991569230769,
+     "logloss_book_same_rows": 0.6646456845746476,
+     "gain_vs_book_x1000": -5.531783489510248,
+     "gain_se": 2.5374510997147635
+    },
+    "_model_over_ref": {
+     "rows": 221,
+     "games": 4,
+     "gain_x1000": -5.531783489510248,
+     "se": 2.5374510997147635
+    }
+   },
+   "reliability": [
+    {
+     "bin": "0.4-0.5",
+     "rows": 107,
+     "predicted": 0.458852336448598,
+     "hit": 0.38317757009345793
+    },
+    {
+     "bin": "0.5-0.6",
+     "rows": 55,
+     "predicted": 0.5334018181818181,
+     "hit": 0.41818181818181815
+    }
+   ],
+   "flags": {
+    "flags": 118,
+    "games": 4,
+    "flat_roi": -0.1302639377320826,
+    "roi_se": 0.03443496739787406,
+    "hit": 0.4322033898305085
+   },
+   "market_slopes": [
+    {
+     "type": "Anytime TD",
+     "b": -0.1609637592113172,
+     "se": 0.45834312999481513,
+     "rows": 46,
+     "games": 4,
+     "eb": 0.0
+    },
+    {
+     "type": "Field Goals Made",
+     "b": NaN,
+     "se": NaN,
+     "rows": 8,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Interceptions",
+     "b": NaN,
+     "se": NaN,
+     "rows": 7,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Kicking Points",
+     "b": NaN,
+     "se": NaN,
+     "rows": 8,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Longest Completion",
+     "b": NaN,
+     "se": NaN,
+     "rows": 7,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Longest Reception",
+     "b": NaN,
+     "se": NaN,
+     "rows": 21,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Longest Rush",
+     "b": NaN,
+     "se": NaN,
+     "rows": 11,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Pass Attempts",
+     "b": NaN,
+     "se": NaN,
+     "rows": 7,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Pass Completions",
+     "b": NaN,
+     "se": NaN,
+     "rows": 7,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Pass TDs",
+     "b": NaN,
+     "se": NaN,
+     "rows": 7,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Pass Yards",
+     "b": NaN,
+     "se": NaN,
+     "rows": 7,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Receiving Yards",
+     "b": -1.4493086183872526,
+     "se": 0.5695200198586142,
+     "rows": 31,
+     "games": 4,
+     "eb": 0.0
+    },
+    {
+     "type": "Receptions",
+     "b": -1.187913115437821,
+     "se": 0.5760617223006893,
+     "rows": 31,
+     "games": 4,
+     "eb": 0.0
+    },
+    {
+     "type": "Rush Yards",
+     "b": NaN,
+     "se": NaN,
+     "rows": 11,
+     "games": 0,
+     "eb": NaN
+    }
+   ],
+   "pooled_slope": {
+    "pooled": -0.8118743353614869,
+    "pooled_se": 0.30349575176823407,
+    "between_market_sd": 0.25312791568142173
+   }
+  },
+  "nfl-v4.1-2026-11-16": {
+   "rows_all_lines": 102,
+   "rows_outcome": 102,
+   "games": 1,
+   "dates": [
+    "2026-11-16",
+    "2026-11-16"
+   ],
+   "consensus_coverage": 0.0,
+   "accuracy": {
+    "book no-vig": {
+     "rows": 57,
+     "games": 1,
+     "logloss": 0.6538061220581366,
+     "brier": 0.23240306894736842,
+     "logloss_book_same_rows": 0.6538061220581366,
+     "gain_vs_book_x1000": 0.0,
+     "gain_se": NaN
+    },
+    "raw model": {
+     "rows": 57,
+     "games": 1,
+     "logloss": 0.6288672081892485,
+     "brier": 0.21739786210526316,
+     "logloss_book_same_rows": 0.6538061220581366,
+     "gain_vs_book_x1000": 24.938913868888054,
+     "gain_se": NaN
+    },
+    "production": {
+     "rows": 57,
+     "games": 1,
+     "logloss": 0.6384560537689289,
+     "brier": 0.22417632333333334,
+     "logloss_book_same_rows": 0.6538061220581366,
+     "gain_vs_book_x1000": 15.350068289207742,
+     "gain_se": NaN
+    },
+    "_model_over_ref": {
+     "rows": 57,
+     "games": 1,
+     "gain_x1000": 15.350068289207742,
+     "se": NaN
+    }
+   },
+   "reliability": [
+    {
+     "bin": "0.4-0.5",
+     "rows": 23,
+     "predicted": 0.4587,
+     "hit": 0.4782608695652174
+    }
+   ],
+   "flags": {
+    "flags": 23,
+    "games": 1,
+    "flat_roi": 0.4311490517148204,
+    "roi_se": NaN,
+    "hit": 0.6956521739130435
+   },
+   "market_slopes": [
+    {
+     "type": "Anytime TD",
+     "b": NaN,
+     "se": NaN,
+     "rows": 12,
+     "games": 0
+    },
+    {
+     "type": "Field Goals Made",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Interceptions",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Kicking Points",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Longest Completion",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Longest Reception",
+     "b": NaN,
+     "se": NaN,
+     "rows": 4,
+     "games": 0
+    },
+    {
+     "type": "Longest Rush",
+     "b": NaN,
+     "se": NaN,
+     "rows": 3,
+     "games": 0
+    },
+    {
+     "type": "Pass Attempts",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Pass Completions",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Pass TDs",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Pass Yards",
+     "b": NaN,
+     "se": NaN,
+     "rows": 2,
+     "games": 0
+    },
+    {
+     "type": "Receiving Yards",
+     "b": NaN,
+     "se": NaN,
+     "rows": 8,
+     "games": 0
+    },
+    {
+     "type": "Receptions",
+     "b": NaN,
+     "se": NaN,
+     "rows": 8,
+     "games": 0
+    },
+    {
+     "type": "Rush Yards",
+     "b": NaN,
+     "se": NaN,
+     "rows": 3,
+     "games": 0
+    }
+   ],
+   "pooled_slope": {
+    "pooled": NaN,
+    "pooled_se": NaN,
+    "between_market_sd": NaN
+   }
+  },
+  "nfl-v4.2-2026-11-19": {
+   "rows_all_lines": 2016,
+   "rows_outcome": 1656,
+   "games": 16,
+   "dates": [
+    "2026-11-22",
+    "2026-11-30"
+   ],
+   "consensus_coverage": 0.6088362068965517,
+   "accuracy": {
+    "book no-vig": {
+     "rows": 928,
+     "games": 16,
+     "logloss": 0.6369508132195298,
+     "brier": 0.22568948044181034,
+     "logloss_book_same_rows": 0.6369508132195298,
+     "gain_vs_book_x1000": 0.0,
+     "gain_se": 0.0
+    },
+    "consensus": {
+     "rows": 565,
+     "games": 16,
+     "logloss": 0.6862252169875621,
+     "brier": 0.24673199072566365,
+     "logloss_book_same_rows": 0.6864874595684144,
+     "gain_vs_book_x1000": 0.26224258085238744,
+     "gain_se": 0.9455028353401789
+    },
+    "raw model": {
+     "rows": 928,
+     "games": 16,
+     "logloss": 0.6660363896545145,
+     "brier": 0.23661318021551725,
+     "logloss_book_same_rows": 0.6369508132195298,
+     "gain_vs_book_x1000": -29.0855764349848,
+     "gain_se": 7.847840536929682
+    },
+    "production": {
+     "rows": 928,
+     "games": 16,
+     "logloss": 0.6413536931909338,
+     "brier": 0.22725854038793106,
+     "logloss_book_same_rows": 0.6369508132195298,
+     "gain_vs_book_x1000": -4.402879971404063,
+     "gain_se": 2.637097447765271
+    },
+    "_model_over_ref": {
+     "rows": 928,
+     "games": 16,
+     "gain_x1000": -4.562542749616993,
+     "se": 2.5812558724190158
+    }
+   },
+   "reliability": [
+    {
+     "bin": "0.0-0.1",
+     "rows": 38,
+     "predicted": 0.06794736842105262,
+     "hit": 0.05263157894736842
+    },
+    {
+     "bin": "0.1-0.2",
+     "rows": 74,
+     "predicted": 0.14914594594594593,
+     "hit": 0.13513513513513514
+    },
+    {
+     "bin": "0.2-0.3",
+     "rows": 46,
+     "predicted": 0.2542195652173913,
+     "hit": 0.30434782608695654
+    },
+    {
+     "bin": "0.3-0.4",
+     "rows": 76,
+     "predicted": 0.3636526315789474,
+     "hit": 0.3684210526315789
+    },
+    {
+     "bin": "0.4-0.5",
+     "rows": 402,
+     "predicted": 0.45972462686567167,
+     "hit": 0.5248756218905473
+    },
+    {
+     "bin": "0.5-0.6",
+     "rows": 249,
+     "predicted": 0.5333265060240964,
+     "hit": 0.5903614457831325
+    },
+    {
+     "bin": "0.6-0.7",
+     "rows": 39,
+     "predicted": 0.6276410256410256,
+     "hit": 0.5641025641025641
+    }
+   ],
+   "flags": {
+    "flags": 414,
+    "games": 16,
+    "flat_roi": -0.09029653380143546,
+    "roi_se": 0.03650217031008172,
+    "hit": 0.4613526570048309
+   },
+   "market_slopes": [
+    {
+     "type": "Anytime TD",
+     "b": -0.056471515216213464,
+     "se": 0.2960435418759838,
+     "rows": 200,
+     "games": 16,
+     "eb": 0.013117486613751506
+    },
+    {
+     "type": "Field Goals Made",
+     "b": -0.31288898818225114,
+     "se": 0.8453529798769874,
+     "rows": 31,
+     "games": 16,
+     "eb": 0.037712170197127144
+    },
+    {
+     "type": "Interceptions",
+     "b": NaN,
+     "se": NaN,
+     "rows": 29,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Kicking Points",
+     "b": 1.5857439018589505,
+     "se": 0.7990343063885373,
+     "rows": 31,
+     "games": 16,
+     "eb": 0.24740544223181538
+    },
+    {
+     "type": "Longest Completion",
+     "b": NaN,
+     "se": NaN,
+     "rows": 29,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Longest Reception",
+     "b": -0.30870666021603144,
+     "se": 0.35222044014992754,
+     "rows": 95,
+     "games": 16,
+     "eb": 0.0
+    },
+    {
+     "type": "Longest Rush",
+     "b": 1.9230938196248126,
+     "se": 0.7738139526463648,
+     "rows": 38,
+     "games": 16,
+     "eb": 0.29754410563061273
+    },
+    {
+     "type": "Pass Attempts",
+     "b": NaN,
+     "se": NaN,
+     "rows": 29,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Pass Completions",
+     "b": NaN,
+     "se": NaN,
+     "rows": 29,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Pass TDs",
+     "b": NaN,
+     "se": NaN,
+     "rows": 29,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Pass Yards",
+     "b": NaN,
+     "se": NaN,
+     "rows": 29,
+     "games": 0,
+     "eb": NaN
+    },
+    {
+     "type": "Receiving Yards",
+     "b": 0.13240129889246463,
+     "se": 0.35189832456150655,
+     "rows": 133,
+     "games": 16,
+     "eb": 0.09920970961326413
+    },
+    {
+     "type": "Receptions",
+     "b": -0.11104020417983945,
+     "se": 0.5410209539583125,
+     "rows": 133,
+     "games": 16,
+     "eb": 0.03659550807590347
+    },
+    {
+     "type": "Rush Yards",
+     "b": 0.043330856349099535,
+     "se": 0.7781186998083808,
+     "rows": 45,
+     "games": 16,
+     "eb": 0.0734497113620036
+    }
+   ],
+   "pooled_slope": {
+    "pooled": 0.07748212091482842,
+    "pooled_se": 0.16384665649367955,
+    "between_market_sd": 0.284714077423756
+   }
+  }
+ }
+}

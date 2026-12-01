@@ -46,7 +46,8 @@ export function downloadBoardLogCsv(sport) {
   const log = sport.storage.loadBoardLog();
   if (!log.length) return false;
   const esc = (v) => { if (v == null) return ""; const s = String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const headers = ["logId","loggedAt","modelVersion","date","game","gameTimeIso","gamePk","playerId","name","type","line","side","odds","novig","rawModelP","calibratedP","edge","ev","proj","settled","actualStat","result","closingNovig","clv","live","tag","fairP","fairBooks","bookModelP"];
+  // the first 29 columns are unchanged (older analysis scripts read them by name); provenance columns are appended
+  const headers = ["logId","loggedAt","modelVersion","date","game","gameTimeIso","gamePk","playerId","name","type","line","side","odds","novig","rawModelP","calibratedP","edge","ev","proj","settled","actualStat","result","closingNovig","clv","live","tag","fairP","fairBooks","bookModelP","book","quoteAt","policy","refSource","effW","validation","shadowP","shadowLabel","cond","settleRule"];
   const rows = [headers.join(",")];
   for (const e of log) {
     rows.push([
@@ -57,6 +58,7 @@ export function downloadBoardLogCsv(sport) {
       e.edge ?? "", e.ev ?? "", e.proj ?? "",
       e.settled ? "true" : "false",
       e.actualStat ?? "", esc(e.result), e.closingNovig ?? "", e.clv ?? "", e.live == null ? "" : (e.live ? "true" : "false"), esc(e.tag), e.fairP ?? "", e.fairBooks ?? "", e.bookModelP ?? "",
+      esc(e.book), esc(e.quoteAt), esc(e.policy), esc(e.refSource), e.effW ?? "", esc(e.validation), e.shadowP ?? "", esc(e.shadowLabel), esc(e.cond), esc(e.settleRule),
     ].join(","));
   }
   const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
@@ -74,4 +76,17 @@ export function clearBoardLog(sport) {
   resetBoardLogCache();
   void idbDel(BOARD_DB_KEY);
   try { localStorage.removeItem(LS_BOARD_LOG); } catch { /* ignore */ }
+}
+
+// every stored snapshot (core/snapshots.ts) as a CSV download. -> the number of rows (0 = nothing downloaded)
+export async function downloadSnapshotsCsv(sport) {
+  const { text, rows } = await sport.storage.snapshots.csv();
+  if (!rows) return 0;
+  const blob = new Blob([text], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = `${sport.meta.boardLogCsvPrefix.replace("board-log", "snapshots")}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return rows;
 }

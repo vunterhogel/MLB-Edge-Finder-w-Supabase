@@ -71,6 +71,9 @@ export default function Today({ active = true, navigate }) {
     const g = gameOf(id, e.gamePk), sug = suggestedUnits(e.modelP, Number(e.odds));
     const r = betFromEntry(e, today, 1, sug, !!((e.calc && e.calc.live) || (g && g.status === "LIVE")));
     setSportBets(id, (p) => (p.some((b) => b.key === r.key) ? p : [r, ...p]));
+    // bet-time checkpoint (core/snapshots.ts)
+    const hs = HUB_SPORTS.find((x) => x.id === id);
+    if (hs && hs.sport.storage.snapshots) void hs.sport.storage.snapshots.recordBet(id, e, r.key, { date: today, at: r.trackedAt });
   }
   function untrack(id, e) {
     const bet = all[id].find((b) => b.key === e.id);

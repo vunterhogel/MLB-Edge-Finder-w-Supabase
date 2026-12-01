@@ -12,6 +12,8 @@ import { createStorage } from "../../core/storage";
 
 // mlbef_* keys (unchanged); Home Run defaults to ESPN BET because DraftKings often omits that market
 const storage = createStorage("mlbef", MODEL_VERSION, { "Home Run": "espnbet" });
+/* probability policy (core/provenance.ts): MLB weights predate the validation gate (off-season; replay planned) */
+const policy = { id: "mlb-legacy", validation: () => "legacy", shadowKeep: null, shadowLabel: null, oneSided: new Set(), isLineType };
 
 /* ---- context builders (moved from App) ---- */
 function liveSnap(d, pid) { if (!d.live) return null; return { fractionRemaining: d.live.fractionRemaining, totals: (d.live.totalsById && d.live.totalsById[pid]) || {} }; }
@@ -257,7 +259,7 @@ const MLB = {
     },
   },
   config: { ALL_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, ODDS_TESTING_LIMIT, isLineType, matchesQuery, STAT_ORDER: CATEGORY_ORDER, TREND_PROPS, SIGNAL_RULES },
-  storage,
+  storage, policy,
   api: { fetchSchedule, fetchOddsEvents, fetchEventOdds, matchEvent, oddsDebug, parseEventOdds, parseGameOdds, matchCurrentOdds, buildGameLineEntries, fetchGameResult, searchPlayers, fetchPlayerAnalysisProfile, findPlayerInSlate, buildTrendCard },
   model: { projectProp },
   loadGameDetail, buildPropEntries, analysisCtx, trendSubjects, propsForKind,

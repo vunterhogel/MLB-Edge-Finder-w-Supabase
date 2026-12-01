@@ -4,7 +4,7 @@
 import { loadNbaMatchupData, nbaMatchupInputs, nbaRoleInputs } from "./matchups";
 import { ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, HOME_COURT_MULT, LG_PACE, LG_PPG, ODDS_SPORT, ODDS_TESTING_LIMIT, SIGNAL_RULES, isLineType, isYesNoType, matchesQuery } from "./config";
 import { actualFor, buildGameLineEntries, buildPlayerLog, buildTrendCard, needsPrior2, computeRest, espnIdForTeamName, fetchDepthChart, fetchEventOdds, fetchGameSummary, fetchOddsEvents, fetchRoster, fetchSchedule, fetchSeasonRows, fetchStandings, fetchTeamSchedule, fetchTeamStats, matchCurrentOdds, matchEvent, nbaSeasonFor, parseEventOdds, parseGameOdds, playerTeam, searchPlayers as espnSearch, gradeLine, trendValueForGame } from "./data";
-import { MODEL_VERSION, calculateInjuryAvailability, evalBet, gameProbs, playerRoleRates, posGroup, projectPlayer } from "./engine";
+import { CALIB_KEEP, MODEL_VERSION, ONE_SIDED_GAMMA, calculateInjuryAvailability, evalBet, gameProbs, playerRoleRates, posGroup, projectPlayer } from "./engine";
 import { clamp, gradeBet } from "../../core/math";
 import { jget, espnWeb } from "../../core/espn";
 import { normName } from "../../core/odds";
@@ -14,6 +14,14 @@ import { injuryChip } from "../../core/slate";
 
 // same keys as the old NBA page (nbaef_*), so existing bets and board log carry over
 const storage = createStorage("nbaef", MODEL_VERSION, {});
+/* probability policy (core/provenance.ts): v6.4 weights are frozen as a pre-registered prospective test (Option A),
+   reviewed 12/22 as an evaluation checkpoint, not an automatic promotion. No shadow policy. */
+const policy = {
+  id: "nba-v6.4-frozen",
+  validation: (t) => (CALIB_KEEP[t] == null ? "unvalidated" : CALIB_KEEP[t] > 0 ? "pre-registered" : "market-only"),
+  shadowKeep: null, shadowLabel: null,
+  oneSided: new Set(Object.keys(ONE_SIDED_GAMMA)), isLineType,
+};
 const STAT_ORDER = CATEGORY_ORDER;
 const TREND_PROPS = ALL_PLAYER_PROPS;
 
@@ -362,7 +370,7 @@ const NBA = {
     },
   },
   config: { ALL_PROPS: ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, ODDS_TESTING_LIMIT, isLineType, isYesNoType, matchesQuery, STAT_ORDER, TREND_PROPS, SIGNAL_RULES },
-  storage,
+  storage, policy,
   api: {
     fetchSchedule, fetchOddsEvents: () => fetchOddsEvents(ODDS_SPORT), fetchEventOdds: (id, book) => fetchEventOdds(ODDS_SPORT, id, book), matchEvent,
     oddsDebug: (data, bookKey) => {

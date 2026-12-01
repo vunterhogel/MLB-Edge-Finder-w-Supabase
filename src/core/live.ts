@@ -45,5 +45,13 @@ export function setLiveCredits(n) { if (n == null || n === credits) return; cred
 
 // the tracked-bet record for a board play: one shape, used by every page that can track
 export function betFromEntry(e, date, units, suggested, live) {
-  return { key: e.id, date, gamePk: e.gamePk, game: e.game, playerId: e.playerId, name: e.name, type: e.type, line: e.line, side: e.side, odds: e.odds, book: e.book, modelP: e.modelP, proj: e.proj, novig: e.novig, units, suggested, status: "open", actual: null, live };
+  return {
+    key: e.id, date, gamePk: e.gamePk, game: e.game, playerId: e.playerId, name: e.name, type: e.type, line: e.line, side: e.side, odds: e.odds, book: e.book, modelP: e.modelP, proj: e.proj, novig: e.novig, units, suggested, status: "open", actual: null, live,
+    // provenance at the moment it was tracked (core/provenance.ts, 2026-12-01; older bets don't have these)
+    trackedAt: new Date().toISOString(), gameTimeIso: e.gameTimeIso || null,
+    rawModelP: e.rawModelP ?? null, fairP: e.fairP ?? null, fairBooks: e.fairBooks ?? null,
+    modelVersion: e.modelVersion || null, policy: e.policy || null, refSource: e.refSource || null, effW: e.effW ?? null,
+    validation: e.validation || null, shadowP: e.shadowP ?? null, shadowLabel: e.shadowLabel || null, cond: e.cond || null,
+    settleRule: e.settleRule || null, quoteAt: e.quoteAt || null, pricedAt: e.pricedAt || null,
+  };
 }

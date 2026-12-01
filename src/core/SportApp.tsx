@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { BookmarkPlus, Bug, Check, ChevronDown, ChevronLeft, ChevronRight, Download, ListFilter, MoreHorizontal, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { probToAmerican, suggestedUnits } from "./math";
 import { applyConsensus, consensusBooks } from "./consensus";
+import { annotateEntry } from "./provenance";
 import { BoardHead, BoardRow, TrendRow } from "./cards";
 import { makeDeltaSignal } from "./signals";
 import { Chip, GameDetail } from "./slate";
@@ -9,7 +10,7 @@ import { PlayerAnalysis, PlayerAnalysisIntro } from "./analysis";
 import { ModelPage } from "./model";
 import { useBets } from "./betStore";
 import { betFromEntry, clearBoard, getBoard, saveBoard, setLiveCredits, setSlate } from "./live";
-import { clearBoardLog as wipeBoardLog, downloadBoardLogCsv, settleBoardLog as gradeBoardLog } from "./boardlog";
+import { clearBoardLog as wipeBoardLog, downloadBoardLogCsv, downloadSnapshotsCsv, settleBoardLog as gradeBoardLog } from "./boardlog";
 import { Badge, Banner, Btn, Empty, Expander, Field, MenuBtn, Panel, Pop, SearchField, Seg, Select, Switch, Team, TextIn, Th, confirmDialog, cx, fOdds, fSigned, fTime, readLS, toast, writeLS } from "../ui/kit";
 
 /* SportApp: the shared Edge Finder shell (Slate / Board / Trends / Players / Model).
@@ -289,9 +290,17 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
         byBook[bk] = { rows: parseEventOdds(one, bk), gl: parseGameOdds(one, bk, g) };
       }
       const withCons = (e) => applyConsensus(e, Object.fromEntries(Object.entries(byBook).filter(([bk]) => bk !== (e.book || book))), sport.api.matchCurrentOdds);
-      const entries = entries0.map(withCons);
-      const lineEntries = lineEntries0.map(withCons);
+      // provenance (core/provenance.ts): where each probability came from, the shadow policy's price, and when the
+      // book last updated the quote (The Odds API's per-book last_update). Changes no probability.
+      const pricedAt = new Date().toISOString();
+      const quoteAtOf = Object.fromEntries(allBms.map((b) => [b.key, b.last_update || null]));
+      const annotate = (e) => (sport.policy ? annotateEntry(e, { policy: sport.policy, modelVersion: MODEL_VERSION, quoteAt: quoteAtOf[e.book || book] || null, pricedAt }) : e);
+      const entries = entries0.map(withCons).map(annotate);
+      const lineEntries = lineEntries0.map(withCons).map(annotate);
       entries.push(...lineEntries);
+      // every pull is a snapshot checkpoint (core/snapshots.ts): new information is stored, unchanged quotes only
+      // move their last-seen time forward. Separate from the board log, which keeps first-seen rows.
+      if (sport.storage.snapshots && entries.length) void sport.storage.snapshots.recordPull(sport.id, entries, { date, at: pricedAt });
       const returned = [...new Set(rows.map((r) => r.type)), ...lineEntries.map((e) => e.type)];
       const matched = [...new Set(entries.map((e) => e.type))];
       const hrUsedBook = (rows.find((r) => r.type === meta.diagnosticsType) || {}).srcBook || null;
@@ -495,6 +504,8 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     if (myBets.some((b) => b.key === e.id)) return;
     const rec = recordFor(e);
     setMyBets((p) => (p.some((b) => b.key === rec.key) ? p : [rec, ...p]));
+    // the exact forecast and price the bet was tracked at (bet-time checkpoint)
+    if (sport.storage.snapshots) void sport.storage.snapshots.recordBet(sport.id, e, rec.key, { date, at: rec.trackedAt });
   }
   // Untrack from the Board, with an undo. A bet that has already settled is left for My bets to manage.
   function untrackBet(e) {
@@ -509,15 +520,16 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   function trackAllFiltered() {
     const all = boardRows;
     if (!all.length) { toast("No plays match the current filters."); return; }
-    let added = 0;
-    setMyBets((prev) => {
-      const seen = new Set(prev.map((b) => b.key));
-      const additions = [];
-      for (const e of all) { if (seen.has(e.id)) continue; seen.add(e.id); additions.push(recordFor(e)); }
-      added = additions.length;
-      return additions.length ? [...additions, ...prev] : prev;
-    });
-    toast(added ? `Tracked ${added} new bet${added === 1 ? "" : "s"} from the current filters.` : "Every play in view is already tracked.");
+    // the new records are built once, outside the state updater, so each bet-time snapshot is written exactly once
+    const seen = new Set(myBets.map((b) => b.key));
+    const additions: any[] = [];
+    for (const e of all) {
+      if (seen.has(e.id)) continue; seen.add(e.id);
+      const rec = recordFor(e); additions.push(rec);
+      if (sport.storage.snapshots) void sport.storage.snapshots.recordBet(sport.id, e, rec.key, { date, at: rec.trackedAt });
+    }
+    if (additions.length) setMyBets((prev) => { const have = new Set(prev.map((b) => b.key)); const fresh = additions.filter((r) => !have.has(r.key)); return fresh.length ? [...fresh, ...prev] : prev; });
+    toast(additions.length ? `Tracked ${additions.length} new bet${additions.length === 1 ? "" : "s"} from the current filters.` : "Every play in view is already tracked.");
   }
   const untrackedCount = boardRows.reduce((n, e) => n + (trackedKeys.has(e.id) ? 0 : 1), 0);
   // stable handlers, so the memoised Board rows only re-render when their own data changes
@@ -547,6 +559,10 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     finally { setBoardLogSettling(false); }
   }
   function exportBoardLogCSV() { if (!downloadBoardLogCsv(sport)) toast("The board log is empty. Pull odds for a game to start logging."); }
+  async function exportSnapshotsCSV() {
+    try { const n = await downloadSnapshotsCsv(sport); if (!n) toast("No snapshots yet. Every odds pull from now on stores one."); }
+    catch (e) { toast(`Snapshot download failed (${e instanceof Error ? e.message : String(e)}).`); }
+  }
   function clearLog() {
     confirmDialog({
       title: `Clear the ${meta.title} board log?`, danger: true, confirm: "Clear log",
@@ -878,7 +894,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       )}
 
       {/* ---------------- MODEL (board log) ---------------- */}
-      {tab === "log" && <ModelPage sport={sport} rows={logRows} settling={boardLogSettling} message={boardLogSettleMsg} onSettle={settleFullBoardLog} onDownload={exportBoardLogCSV} onClear={clearLog} />}
+      {tab === "log" && <ModelPage sport={sport} rows={logRows} settling={boardLogSettling} message={boardLogSettleMsg} onSettle={settleFullBoardLog} onDownload={exportBoardLogCSV} onDownloadSnapshots={exportSnapshotsCSV} onClear={clearLog} />}
 
       {/* manual bet tray */}
       {draft ? (

@@ -1,0 +1,338 @@
+{
+ "null|Points": {
+  "pOver": 0.44346,
+  "proj": 20.99702008300878,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.5046616508395637,
+  "rawModelP": 0.44346,
+  "novig": 0.5108342361863488
+ },
+ "null|Rebounds": {
+  "pOver": 0.4797,
+  "proj": 4.6741692462819096,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.4797,
+  "novig": 0.5108342361863488
+ },
+ "null|Assists": {
+  "pOver": 0.54274,
+  "proj": 7.053132001400018,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.5125221464230864,
+  "rawModelP": 0.54274,
+  "novig": 0.5108342361863488
+ },
+ "null|Three-Pointers Made": {
+  "pOver": 0.6351,
+  "proj": 2.2809010699934507,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.6351,
+  "novig": 0.5108342361863488
+ },
+ "null|Steals": {
+  "pOver": 0.69462,
+  "proj": 1.236453512152266,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.69462,
+  "novig": 0.5108342361863488
+ },
+ "null|Blocks": {
+  "pOver": 0.2021,
+  "proj": 0.23934132953299084,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.2021,
+  "novig": 0.5108342361863488
+ },
+ "null|Turnovers": {
+  "pOver": 0.67018,
+  "proj": 2.3480322625817465,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.67018,
+  "novig": 0.5108342361863488
+ },
+ "null|Pts+Reb+Ast": {
+  "pOver": 0.4738,
+  "proj": 32.72432133069071,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.5071580900647411,
+  "rawModelP": 0.4738,
+  "novig": 0.5108342361863488
+ },
+ "null|Pts+Reb": {
+  "pOver": 0.47098,
+  "proj": 25.67118932929069,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.47098,
+  "novig": 0.5108342361863488
+ },
+ "null|Pts+Ast": {
+  "pOver": 0.45034,
+  "proj": 28.0501520844088,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.45034,
+  "novig": 0.5108342361863488
+ },
+ "null|Reb+Ast": {
+  "pOver": 0.48568,
+  "proj": 11.727301247681927,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.5096495982455462,
+  "rawModelP": 0.48568,
+  "novig": 0.5108342361863488
+ },
+ "null|Blocks+Steals": {
+  "pOver": 0.4216,
+  "proj": 1.4757948416852569,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.4216,
+  "novig": 0.5108342361863488
+ },
+ "null|Double-Double": {
+  "pOver": 0.2245,
+  "proj": 0.2245,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.47196659003912117,
+  "rawModelP": 0.2245,
+  "novig": 0.47196659003912117
+ },
+ "null|Triple-Double": {
+  "pOver": 0.0098,
+  "proj": 0.0098,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=-",
+  "modelP": 0.4378268406790059,
+  "rawModelP": 0.0098,
+  "novig": 0.4378268406790059
+ },
+ "QUESTIONABLE|Points": {
+  "pOver": 0.44346,
+  "proj": 20.99702008300878,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.5046616508395637,
+  "rawModelP": 0.44346,
+  "novig": 0.5108342361863488
+ },
+ "QUESTIONABLE|Rebounds": {
+  "pOver": 0.4797,
+  "proj": 4.6741692462819096,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.4797,
+  "novig": 0.5108342361863488
+ },
+ "QUESTIONABLE|Assists": {
+  "pOver": 0.54274,
+  "proj": 7.053132001400018,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.5125221464230864,
+  "rawModelP": 0.54274,
+  "novig": 0.5108342361863488
+ },
+ "QUESTIONABLE|Three-Pointers Made": {
+  "pOver": 0.6351,
+  "proj": 2.2809010699934507,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.6351,
+  "novig": 0.5108342361863488
+ },
+ "QUESTIONABLE|Steals": {
+  "pOver": 0.69462,
+  "proj": 1.236453512152266,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.69462,
+  "novig": 0.5108342361863488
+ },
+ "QUESTIONABLE|Blocks": {
+  "pOver": 0.2021,
+  "proj": 0.23934132953299084,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.2021,
+  "novig": 0.5108342361863488
+ },
+ "QUESTIONABLE|Turnovers": {
+  "pOver": 0.67018,
+  "proj": 2.3480322625817465,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.67018,
+  "novig": 0.5108342361863488
+ },
+ "QUESTIONABLE|Pts+Reb+Ast": {
+  "pOver": 0.4738,
+  "proj": 32.72432133069071,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.5071580900647411,
+  "rawModelP": 0.4738,
+  "novig": 0.5108342361863488
+ },
+ "QUESTIONABLE|Pts+Reb": {
+  "pOver": 0.47098,
+  "proj": 25.67118932929069,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.47098,
+  "novig": 0.5108342361863488
+ },
+ "QUESTIONABLE|Pts+Ast": {
+  "pOver": 0.45034,
+  "proj": 28.0501520844088,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.45034,
+  "novig": 0.5108342361863488
+ },
+ "QUESTIONABLE|Reb+Ast": {
+  "pOver": 0.48568,
+  "proj": 11.727301247681927,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.5096495982455462,
+  "rawModelP": 0.48568,
+  "novig": 0.5108342361863488
+ },
+ "QUESTIONABLE|Blocks+Steals": {
+  "pOver": 0.4216,
+  "proj": 1.4757948416852569,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.4216,
+  "novig": 0.5108342361863488
+ },
+ "QUESTIONABLE|Double-Double": {
+  "pOver": 0.2245,
+  "proj": 0.2245,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.47196659003912117,
+  "rawModelP": 0.2245,
+  "novig": 0.47196659003912117
+ },
+ "QUESTIONABLE|Triple-Double": {
+  "pOver": 0.0098,
+  "proj": 0.0098,
+  "logTag": "min=30.5;start=1(last game);spot=0;out=1;status=QUESTIONABLE",
+  "modelP": 0.4378268406790059,
+  "rawModelP": 0.0098,
+  "novig": 0.4378268406790059
+ },
+ "DOUBTFUL|Points": {
+  "pOver": 0.3454,
+  "proj": 18.897318074707904,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.5096073186051642,
+  "rawModelP": 0.3454,
+  "novig": 0.5108342361863488
+ },
+ "DOUBTFUL|Rebounds": {
+  "pOver": 0.40334,
+  "proj": 4.206752321653718,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.40334,
+  "novig": 0.5108342361863488
+ },
+ "DOUBTFUL|Assists": {
+  "pOver": 0.44098,
+  "proj": 6.347818801260015,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.5012358600891932,
+  "rawModelP": 0.44098,
+  "novig": 0.5108342361863488
+ },
+ "DOUBTFUL|Three-Pointers Made": {
+  "pOver": 0.58112,
+  "proj": 2.0528109629941063,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.58112,
+  "novig": 0.5108342361863488
+ },
+ "DOUBTFUL|Steals": {
+  "pOver": 0.65898,
+  "proj": 1.1128081609370395,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.65898,
+  "novig": 0.5108342361863488
+ },
+ "DOUBTFUL|Blocks": {
+  "pOver": 0.18354,
+  "proj": 0.21540719657969176,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.18354,
+  "novig": 0.5108342361863488
+ },
+ "DOUBTFUL|Turnovers": {
+  "pOver": 0.61864,
+  "proj": 2.1132290363235717,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.61864,
+  "novig": 0.5108342361863488
+ },
+ "DOUBTFUL|Pts+Reb+Ast": {
+  "pOver": 0.3559,
+  "proj": 29.451889197621636,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.5074300969395695,
+  "rawModelP": 0.3559,
+  "novig": 0.5108342361863488
+ },
+ "DOUBTFUL|Pts+Reb": {
+  "pOver": 0.36556,
+  "proj": 23.10407039636162,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.36556,
+  "novig": 0.5108342361863488
+ },
+ "DOUBTFUL|Pts+Ast": {
+  "pOver": 0.33524,
+  "proj": 25.24513687596792,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.33524,
+  "novig": 0.5108342361863488
+ },
+ "DOUBTFUL|Reb+Ast": {
+  "pOver": 0.37562,
+  "proj": 10.554571122913732,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.5086934053509612,
+  "rawModelP": 0.37562,
+  "novig": 0.5108342361863488
+ },
+ "DOUBTFUL|Blocks+Steals": {
+  "pOver": 0.3756,
+  "proj": 1.3282153575167313,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.5108342361863488,
+  "rawModelP": 0.3756,
+  "novig": 0.5108342361863488
+ },
+ "DOUBTFUL|Double-Double": {
+  "pOver": 0.1476,
+  "proj": 0.1476,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.47196659003912117,
+  "rawModelP": 0.1476,
+  "novig": 0.47196659003912117
+ },
+ "DOUBTFUL|Triple-Double": {
+  "pOver": 0.00465,
+  "proj": 0.00465,
+  "logTag": "min=27.5;start=1(last game);spot=0;out=1;status=DOUBTFUL",
+  "modelP": 0.4378268406790059,
+  "rawModelP": 0.00465,
+  "novig": 0.4378268406790059
+ }
+}
