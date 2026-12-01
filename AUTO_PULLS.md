@@ -20,10 +20,13 @@ Any other pull is a manual pull from the app.
    - one call, one region of credits
 5. **It stores the raw response, gzipped, in `odds_pulls`.** Pulls are kept 21 days.
 6. **The app prices those responses itself** (`src/core/autopull.ts`, used by `SportApp`):
-   - **Sport pages that are open:** a page applies new pulls when it opens and every 4 minutes after. A sport with odds pulled today loads in the background, so its board stays current.
+   - **Sport pages that are open:** a page applies new pulls when it opens and every 4 minutes after. A sport with odds pulled or an open bet today loads in the background, so its board and its bets' closing lines stay current.
    - **The board and the Picks optimizer** get the new prices.
    - **The snapshot store** records each pull at the time it was captured. That's where the closing-line scoreboard gets its closes.
    - **A pull from a game that has since started** goes only to the snapshot store, as its pregame close.
+   - **Tracked bets get their line from the same pull.** Each open pregame bet in that game gets its current price,
+     and the 30-minute pull is its closing line (CLV in My bets and My stats, free). A later price never
+     overwrites an earlier close, and a bet tracked after a pull isn't priced by it.
    - **No credits are spent in the app** for any of this.
 7. **The Picks optimizer's "Refresh" button uses the automatic pulls first.** A manual pull, with its credit prompt, is only for games still priced more than 30 minutes ago.
 

@@ -9,7 +9,8 @@ import { makeDeltaSignal } from "./signals";
 import { Chip, GameDetail } from "./slate";
 import { PlayerAnalysis, PlayerAnalysisIntro } from "./analysis";
 import { ModelPage } from "./model";
-import { useBets } from "./betStore";
+import { getBets, setBets, useBets } from "./betStore";
+import { linePatchesFromOdds } from "./bets";
 import { betFromEntry, clearBoard, getBoard, peekPullRequest, saveBoard, setLiveCredits, setSlate, takePullRequest } from "./live";
 import { clearBoardLog as wipeBoardLog, downloadBoardLogCsv, downloadSnapshotsCsv, settleBoardLog as gradeBoardLog } from "./boardlog";
 import { Badge, Banner, Btn, Empty, Expander, Field, MenuBtn, Panel, Pop, SearchField, Seg, Select, Switch, Team, TextIn, Th, confirmDialog, cx, fOdds, fSigned, fTime, readLS, toast, writeLS } from "../ui/kit";
@@ -377,21 +378,42 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       for (const p of list) {
         const g = games.find((x) => !x.manual && matchEvent([{ id: p.oddsEventId, home_team: p.home, away_team: p.away, commence_time: p.commence }], x));
         if (!g) continue;   // not on this slate (yet): try again next time
-        // a later manual pull already has newer prices: nothing to add
-        if (latest[g.pk] && Date.parse(latest[g.pk]) >= Date.parse(p.capturedAt)) { done.add(p.id); continue; }
+        // the board takes it unless a later manual pull already has newer prices; your open bets in the game take
+        // it either way (the 30-minute pull is their close: free CLV)
+        const forBoard = !(latest[g.pk] && Date.parse(latest[g.pk]) >= Date.parse(p.capturedAt));
+        const bets = betsForPull(g, p);
+        if (!forBoard && !bets.length) { done.add(p.id); continue; }
         const started = Date.parse(g.gameTimeIso || p.commence || "") <= Date.now();
-        const d = await loadDetail(g);
-        if (!d) continue;
         const data = await fetchServerPull(p.id);
-        priceOdds(g, d, data, booksNeeded, validOverrides, consBooks, { pricedAt: p.capturedAt, recordOnly: started });
+        if (forBoard) {
+          const d = await loadDetail(g);
+          if (!d) continue;
+          priceOdds(g, d, data, booksNeeded, validOverrides, consBooks, { pricedAt: p.capturedAt, recordOnly: started });
+          if (!started) { latest[g.pk] = p.capturedAt; updated.add(String(g.pk)); last = p.capturedAt; }
+        }
+        applyBetLines(g, data, p, bets);
         done.add(p.id);
-        if (!started) { latest[g.pk] = p.capturedAt; updated.add(String(g.pk)); last = p.capturedAt; }
       }
       saveAppliedPulls(sport.id, done);
       if (updated.size) setAutoNote({ at: last, games: updated.size });
     } catch { /* offline, or the table isn't reachable: manual pulls still work */ }
     finally { syncingRef.current = false; }
     return updated;
+  }
+  // open pregame bets in this game that this pull can price: tracked before it was captured, not already at their
+  // close, and not priced more recently (a later price never overwrites an earlier one)
+  function betsForPull(g, p) {
+    const at = Date.parse(p.capturedAt);
+    return getBets(sport).filter((b) => b.status === "open" && !b.live && String(b.gamePk) === String(g.pk) && b.book && b.book !== "manual"
+      && !b.closing && !(b.trackedAt && Date.parse(b.trackedAt) >= at) && !(b.oddsCheckedAt && Date.parse(b.oddsCheckedAt) >= at));
+  }
+  function applyBetLines(g, data, p, bets) {
+    const priced = bets.filter((b) => (data.bookmakers || []).some((bk) => bk.key === b.book));
+    if (!priced.length) return;
+    const { updates } = linePatchesFromOdds(sport, priced, data, g, { at: p.capturedAt, closing: p.kind === "close" });
+    // a bet whose line has moved off the board keeps its last good price
+    const patch = Object.fromEntries(Object.entries(updates).filter(([, u]) => u.currentOdds != null));
+    if (Object.keys(patch).length) setBets(sport, (prev) => prev.map((b) => (patch[b.key] ? { ...b, ...patch[b.key] } : b)));
   }
   useEffect(() => { void syncServerPulls(); }, [games, date, autoTick, routeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 

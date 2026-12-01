@@ -213,11 +213,26 @@ export function gradeOpenBets(sport, bets, results) {
 }
 
 /* ---------------- line refresh (current price / CLV) ---------------- */
+// the current price of each bet, read from one game's odds response (a manual refresh, or an automatic pre-game
+// pull: core/autopull.ts). closing: true marks the price as the close. -> { updates: key -> patch, matched, missed }
+export function linePatchesFromOdds(sport, bets, data, g, { at, closing }) {
+  const { parseEventOdds, parseGameOdds, matchCurrentOdds } = sport.api;
+  const parsed = {};
+  const updates = {}; let matched = 0, missed = 0;
+  for (const b of bets) {
+    if (!parsed[b.book]) parsed[b.book] = { rows: parseEventOdds(data, b.book), gl: parseGameOdds(data, b.book, g) };
+    const p = parsed[b.book];
+    const cur = matchCurrentOdds(b, p.rows, p.gl);
+    if (cur != null) { updates[b.key] = { currentOdds: cur, oddsCheckedAt: at, lineMissing: false, closing: !!closing }; matched++; }
+    else { updates[b.key] = { oddsCheckedAt: at, currentOdds: null, lineMissing: true }; missed++; }
+  }
+  return { updates, matched, missed };
+}
 // open: the open bets to refresh (with a book). getEvents(): the sport's odds events list.
 // findGame(pk): the slate game for a bet's gamePk, or null. onCredits(n): remaining odds credits.
 // -> { updates: key -> patch, matched, missed, games, frozen }
 export async function refreshBetLines(sport, open, { getEvents, findGame, onCredits }) {
-  const { matchEvent, fetchEventOdds, parseEventOdds, parseGameOdds, matchCurrentOdds } = sport.api;
+  const { matchEvent, fetchEventOdds } = sport.api;
   const byGame = {};
   for (const b of open) { (byGame[b.gamePk] = byGame[b.gamePk] || []).push(b); }
   const events = await getEvents();
@@ -238,14 +253,8 @@ export async function refreshBetLines(sport, open, { getEvents, findGame, onCred
     const books = [...new Set(toPull.map((b) => b.book))];
     const res = await fetchEventOdds(ev.id, books.join(",")); games_++;
     if (res.remaining != null) onCredits(res.remaining);
-    const parsed = {};
-    for (const bk of books) parsed[bk] = { rows: parseEventOdds(res.data, bk), gl: parseGameOdds(res.data, bk, g) };
-    for (const b of toPull) {
-      const p = parsed[b.book];
-      const cur = p ? matchCurrentOdds(b, p.rows, p.gl) : null;
-      if (cur != null) { updates[b.key] = { currentOdds: cur, oddsCheckedAt: at, lineMissing: false, closing: false }; matched++; }
-      else { updates[b.key] = { oddsCheckedAt: at, currentOdds: null, lineMissing: true }; missed++; }
-    }
+    const r = linePatchesFromOdds(sport, toPull, res.data, g, { at, closing: false });
+    Object.assign(updates, r.updates); matched += r.matched; missed += r.missed;
   }
   return { updates, matched, missed, games: games_, frozen };
 }

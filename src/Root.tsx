@@ -13,6 +13,7 @@ import { openDataAccess } from "./hub/DataAccess";
 import { useHubBets } from "./hub/useHubBets";
 import { HUB_SPORTS } from "./hub/sports";
 import { useParlays } from "./parlay/store";
+import { getBets } from "./core/betStore";
 import { SPORT_PAGES, resetSportTabs, useRoute } from "./core/route";
 import { clearAllLive, getBoard, getCredits, getSlate, useLive } from "./core/live";
 import { Btn, DialogHost, Logo, SportIcon, Toasts, confirmDialog, cx, setNavMin, setNavOpen, setTheme, todayYmd, useChrome } from "./ui/kit";
@@ -81,9 +82,13 @@ function Sidebar({ route, navigate, onFreshSports }) {
 export default function Root() {
   const c = useChrome();
   const [route, navigate] = useRoute();
-  // a sport with odds pulled today loads in the background too, so the automatic pre-game pulls
-  // (core/autopull.ts) keep its board, and the Picks optimizer, current without opening it
-  const [visited, setVisited] = useState(() => new Set([route.page, ...SPORT_PAGES.filter((id) => { const b = getBoard(id); return !!(b && b.date === todayYmd()); })]));
+  // a sport with odds pulled today, or an open bet today, loads in the background too, so the automatic pre-game
+  // pulls (core/autopull.ts) keep its board, the Picks optimizer and its bets' closing lines current without opening it
+  const [visited, setVisited] = useState(() => {
+    const today = todayYmd();
+    const busy = HUB_SPORTS.filter((hs) => { const b = getBoard(hs.id); return !!(b && b.date === today) || getBets(hs.sport).some((x) => x.status === "open" && x.date === today); });
+    return new Set([route.page, ...busy.map((hs) => hs.id)]);
+  });
   // bumping this reloads every sport page from scratch (today's slate, nothing loaded, default filters).
   // Tracked bets, stats, board logs and saved book overrides live in storage, so they're untouched.
   const [sportEpoch, setSportEpoch] = useState(0);

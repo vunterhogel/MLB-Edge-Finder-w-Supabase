@@ -81,3 +81,22 @@ test("a stored pull decodes back to the exact response (collector gzip+base64, a
   const [a, b] = dayRange("2026-12-01");
   assert.equal(Date.parse(b) - Date.parse(a), 86400000);
 });
+
+test("an automatic pull prices tracked bets: the 30-minute pull marks their close", async () => {
+  const { linePatchesFromOdds } = await import("../src/core/bets");
+  const nba = await import("../src/sports/nba/data");
+  const sport = { api: { parseEventOdds: nba.parseEventOdds, parseGameOdds: nba.parseGameOdds, matchCurrentOdds: nba.matchCurrentOdds } };
+  const data = { id: "e1", home_team: "Cleveland Cavaliers", away_team: "Indiana Pacers", bookmakers: [{ key: "draftkings", last_update: "2026-12-01T23:40:00Z", markets: [
+    { key: "player_points", outcomes: [{ name: "Over", description: "Donovan Mitchell", price: -125, point: 26.5 }, { name: "Under", description: "Donovan Mitchell", price: 105, point: 26.5 }] },
+    { key: "totals", outcomes: [{ name: "Over", price: -110, point: 228.5 }, { name: "Under", price: -110, point: 228.5 }] },
+  ] }] };
+  const g = { pk: "401", home: "CLE", away: "IND", homeName: "Cleveland Cavaliers", awayName: "Indiana Pacers" };
+  const bets = [
+    { key: "a", book: "draftkings", name: "Donovan Mitchell", type: "Points", line: "26.5", side: "over", odds: -110 },
+    { key: "b", book: "draftkings", name: "Donovan Mitchell", type: "Points", line: "27.5", side: "over", odds: -110 },   // line moved off
+  ];
+  const r = linePatchesFromOdds(sport, bets, data, g, { at: "2026-12-01T23:40:00Z", closing: true });
+  assert.deepEqual(r.updates.a, { currentOdds: -125, oddsCheckedAt: "2026-12-01T23:40:00Z", lineMissing: false, closing: true });
+  assert.equal(r.updates.b!.lineMissing, true);
+  assert.equal(r.matched, 1);
+});
