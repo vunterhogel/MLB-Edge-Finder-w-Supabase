@@ -52,7 +52,7 @@ const BetRow = React.memo(function BetRow({ b, showSport, checked, onCheck, onOd
       <td><input type="checkbox" className="check" aria-label={`Select ${b.name}`} checked={checked} onChange={(e) => onCheck(b, e.target.checked)} /></td>
       <td>{showSport ? <span className="mid hide-s" style={{ display: "inline-block", verticalAlign: "-3px", marginRight: 8 }} title={HUB_SPORT[b._sport].label}><SportIcon sport={b._sport} size={15} /></span> : null}{isLine ? <span className="dim">Game line</span> : <span className="name trunc" style={{ maxWidth: 138, display: "inline-block", verticalAlign: "bottom" }}>{b.name}</span>}{b.live ? <> <Badge kind="live" title="Placed while the game was in progress">Live</Badge></> : null}<div className="show-s sub"><b>{pick}</b> {b.type}</div></td>
       <td className="pick hide-s"><span className="trunc" style={{ maxWidth: 172, display: "inline-block", verticalAlign: "bottom" }}><b>{pick}</b> <span className="mid">{b.type}</span></span></td>
-      <td className="hide-s" title={BOOK_LABELS[b.book] || b.book}><GameTag sport={b._sport} game={b.game} /></td>
+      <td className="hide-s hide-t" title={BOOK_LABELS[b.book] || b.book}><GameTag sport={b._sport} game={b.game} /></td>
       <td className="r num hide-s hide-m">{b.proj != null ? <>{yn ? fPct(b.proj) : Number(b.proj).toFixed(2)}{pm ? <span className={pm.strength === "miss" ? "neg" : pm.strength === "thin" ? "dim" : "pos"} title="How far the projection sits on your side of the line"> {fDelta(pm.delta)}</span> : null}</> : <span className="dim">{"–"}</span>}</td>
       <td className="r"><input className="cell num" aria-label="Odds" inputMode="numeric" value={b.odds} onChange={(e) => onOdds(b, e.target.value)} /></td>
       <td className="r hide-s"><input className="cell num" style={{ width: 52 }} aria-label="Units" inputMode="decimal" title={b.suggested > 0 ? `Quarter Kelly suggests ${b.suggested}u` : undefined} value={b.units} onChange={(e) => onUnits(b, e.target.value)} /></td>
@@ -276,10 +276,10 @@ export default function MyBets({ active = true }) {
               <Field label="Minimum model %"><TextIn value={f.minModel} onChange={(minModel) => set({ minModel })} /></Field>
               <Field label="Minimum edge %"><TextIn value={f.minEdge} onChange={(minEdge) => set({ minEdge })} /></Field>
               <Field label="Maximum edge %"><TextIn value={f.maxEdge} onChange={(maxEdge) => set({ maxEdge })} /></Field>
-              <Field label="Projection gap, at least"><TextIn value={f.minDelta} onChange={(minDelta) => set({ minDelta })} placeholder="0.5" /></Field>
-              <Field label="Projection gap, at most"><TextIn value={f.maxDelta} onChange={(maxDelta) => set({ maxDelta })} placeholder="2.0" /></Field>
-              <Field label="Odds no shorter than"><TextIn value={f.minOdds} onChange={(minOdds) => set({ minOdds })} placeholder="-300" /></Field>
-              <Field label="Odds no longer than"><TextIn value={f.maxOdds} onChange={(maxOdds) => set({ maxOdds })} placeholder="+300" /></Field>
+              <Field label="Projection gap, at least"><TextIn value={f.minDelta} onChange={(minDelta) => set({ minDelta })} placeholder="e.g. 0.5" /></Field>
+              <Field label="Projection gap, at most"><TextIn value={f.maxDelta} onChange={(maxDelta) => set({ maxDelta })} placeholder="e.g. 2.0" /></Field>
+              <Field label="Odds no shorter than"><TextIn value={f.minOdds} onChange={(minOdds) => set({ minOdds })} placeholder="e.g. -300" /></Field>
+              <Field label="Odds no longer than"><TextIn value={f.maxOdds} onChange={(maxOdds) => set({ maxOdds })} placeholder="e.g. +300" /></Field>
               <Switch on={f.dirAligned} onChange={(dirAligned) => set({ dirAligned })} title="Only bets where the projection sat on the bet's side of the line">Projection agreed with the side</Switch>
             </Pop>
           </>) : null}
@@ -308,7 +308,7 @@ export default function MyBets({ active = true }) {
             <table className="tbl dense">
               <thead><tr>
                 <th style={{ width: 36 }}><input type="checkbox" className="check" aria-label="Select every bet in view" checked={selected.length > 0 && selected.length === view.length} onChange={(e) => setSel(e.target.checked ? new Set(view.map(idOf)) : new Set())} /></th>
-                <th>Player</th><th className="hide-s">Pick</th><th className="hide-s">Game</th><th className="r hide-s hide-m" title="Model projection, and how far it sat on your side of the line">Projection</th><th className="r">Odds</th><th className="r hide-s">Units</th>
+                <th>Player</th><th className="hide-s">Pick</th><th className="hide-s hide-t">Game</th><th className="r hide-s hide-m" title="Model projection, and how far it sat on your side of the line">Projection</th><th className="r">Odds</th><th className="r hide-s">Units</th>
                 <th className="r hide-s">Model</th><th className="r hide-s hide-m">Edge</th><th className="r hide-s">EV</th><th className="r hide-s" title="The current or closing price, and how far the market moved toward your side (in points of probability)">Line move</th><th>Result</th><th className="r">Net</th><th className="hide-s" style={{ width: 40 }} />
               </tr></thead>
               <tbody>{groups.map(([d, list], i) => {

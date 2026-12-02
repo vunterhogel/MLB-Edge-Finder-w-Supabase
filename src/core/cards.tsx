@@ -7,8 +7,8 @@ import { projMeta } from "./ui";
 import { Badge, Btn, Edge, Expander, GameTag, HBar, cap, cx, fDelta, fOdds, fPct, fSigned, pickLabel, tone } from "../ui/kit";
 
 export function TrackBtn({ tracked, onTrack, onUntrack = null, compact = false }) {
-  if (tracked) return <Btn sm on icon={compact} disabled={!onUntrack} onClick={onUntrack || undefined} title={onUntrack ? "Tracked. Click to remove it from My bets." : "Tracked"} aria-label="Tracked"><Check />{compact ? null : <span className="hide-s">Tracked</span>}</Btn>;
-  return <Btn sm icon={compact} onClick={onTrack} title="Track this play" aria-label="Track this play"><Plus />{compact ? null : <span className="hide-s">Track</span>}</Btn>;
+  if (tracked) return <Btn sm on icon={compact} disabled={!onUntrack} onClick={onUntrack || undefined} title={onUntrack ? "Tracked. Click to remove it from My bets." : "Tracked"} aria-label="Tracked"><Check />{compact ? null : <span className="hide-s hide-m">Tracked</span>}</Btn>;
+  return <Btn sm icon={compact} onClick={onTrack} title="Track this play" aria-label="Track this play"><Plus />{compact ? null : <span className="hide-s hide-m">Track</span>}</Btn>;
 }
 
 /* The full calculation behind one priced play: how the projection was built, then the price check. */
@@ -84,7 +84,7 @@ export const BoardRow = React.memo(function BoardRow({ e, sportId, cfg, tracked,
   const pm = !isLine && !yn ? projMeta(e.proj, e.line, e.side) : null;
   const sig = cfg.getDeltaSignal(e.type, e.proj, e.line);
   const suppressed = e.outsSanityFailed || e.suppressNote;
-  const pick = pickLabel(e, cfg), n = wide ? 12 : 10, rl = rawLean(e);
+  const pick = pickLabel(e, cfg), n = (wide ? 12 : 10) - (cfg.hasSignals === false ? 1 : 0), rl = rawLean(e);
   return (<>
     <tr className={open ? "open" : ""}>
       <td><Expander open={open} onClick={() => setOpen((o) => !o)} label={open ? "Hide the math" : "Show the math"} /></td>
@@ -97,13 +97,13 @@ export const BoardRow = React.memo(function BoardRow({ e, sportId, cfg, tracked,
       <td className="r num hide-s">{fPct(e.modelP)} <span className="dim">{e.fair}</span>{rl ? <div className="dim" style={{ fontSize: 12 }} title={`The model's own estimate. ${rl.use}.`}>raw {fPct(rl.raw)}</div> : null}</td>
       <td className="r hide-s">{suppressed ? <span className="dim">{"–"}</span> : <Edge value={e.edge} />}</td>
       <td className={cx("r num", suppressed ? "warn" : tone(e.ev))} style={{ fontWeight: 620 }}>{suppressed ? <Badge kind="warn" title={`${e.suppressNote || "Stale innings data"}: edge suppressed`}>Check</Badge> : fSigned(e.ev)}</td>
-      <td className="c hide-s hide-m">{sig ? <span className={cx("sig", sig)} title={`${sig === "strong" ? "Strong" : "Moderate"} projection signal`} /> : null}</td>
+      {cfg.hasSignals === false ? null : <td className="c hide-s hide-m">{sig ? <span className={cx("sig", sig)} title={`${sig === "strong" ? "Strong" : "Moderate"} projection signal`} /> : null}</td>}
       <td className="r"><TrackBtn tracked={tracked} onTrack={() => onTrack(e)} onUntrack={onUntrack ? () => onUntrack(e) : null} /></td>
     </tr>
     {open ? <tr className="detail"><td colSpan={n}><MathPanel r={e} bookLabel={bookLabel} onPlayer={onPlayer && !isLine ? () => onPlayer(e) : null} /></td></tr> : null}
   </>);
 });
-export function BoardHead({ sort = null, onSort = null, wide = true }) {
+export function BoardHead({ sort = null, onSort = null, wide = true, signals = true }) {
   const H = ({ k, children, ...p }) => (sort && onSort ? <ThSort k={k} sort={sort} onSort={onSort} {...p}>{children}</ThSort> : <th className={cx(p.r && "r", p.c && "c", p.className)} title={p.title}>{children}</th>);
   return (
     <thead><tr>
@@ -117,7 +117,7 @@ export function BoardHead({ sort = null, onSort = null, wide = true }) {
       <H k="modelP" r className="hide-s" title="The probability EV uses, and its fair price. Grey: the model's own raw estimate, where it differs">Model</H>
       <H k="edge" r className="hide-s" title="Model minus market">Edge</H>
       <H k="ev" r title="Expected return per unit staked">EV</H>
-      <th className="c hide-s hide-m" title="Projection signal">Signal</th>
+      {signals ? <th className="c hide-s hide-m" title="Projection signal">Signal</th> : null}
       <th className="trk" />
     </tr></thead>
   );

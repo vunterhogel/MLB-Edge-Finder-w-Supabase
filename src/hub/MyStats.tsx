@@ -125,14 +125,14 @@ export default function MyStats({ active = true }) {
             <Panel title={onlyParlays ? "By leg count" : "By market"} sub="Click a column to sort" flush>
               <table className="tbl inset">
                 <thead><tr>
-                  {!one && !onlyParlays ? <Th k="i" sort={msort} onSort={setMsort}>Sport</Th> : null}
-                  <Th k={one || onlyParlays ? "i" : "type"} sort={msort} onSort={setMsort}>{onlyParlays ? "Parlay" : "Market"}</Th><Th k="n" sort={msort} onSort={setMsort} r>Bets</Th><th className="r">Record</th>
+                  {!one && !onlyParlays ? <Th k="i" sort={msort} onSort={setMsort} className="hide-s">Sport</Th> : null}
+                  <Th k={one || onlyParlays ? "i" : "type"} sort={msort} onSort={setMsort}>{onlyParlays ? "Parlay" : "Market"}</Th><Th k="n" sort={msort} onSort={setMsort} r>Bets</Th><th className="r hide-s">Record</th>
                   <Th k="winPct" sort={msort} onSort={setMsort} r>Win rate</Th><Th k="net" sort={msort} onSort={setMsort} r>Net</Th><Th k="roi" sort={msort} onSort={setMsort} r>Return</Th><Th k="flatNet" sort={msort} onSort={setMsort} r className="hide-s" title="The same bets at a flat 1 unit each">Flat 1u</Th>
                 </tr></thead>
                 <tbody>{marketRows.slice().sort(cmp(msort.k, msort.d)).map((x) => (
                   <tr key={x.key}>
-                    {!one && !onlyParlays ? <td>{groupName(x.group)}</td> : null}
-                    <td className="name">{x.type}</td><td className="r num">{x.n}</td><td className="r num mid">{record(x)}</td>
+                    {!one && !onlyParlays ? <td className="hide-s">{groupName(x.group)}</td> : null}
+                    <td><span className="name">{x.type}</span>{!one && !onlyParlays ? <div className="show-s sub">{groupName(x.group)}</div> : null}</td><td className="r num">{x.n}</td><td className="r num mid hide-s">{record(x)}</td>
                     <td className="r"><span className="row" style={{ justifyContent: "flex-end" }}><HBar value={x.winPct ?? 0} width={64} /><span className="num" style={{ minWidth: 44, textAlign: "right" }}>{fPct(x.winPct)}</span></span></td>
                     <td className={cx("r num", tone(x.net))}>{fUnits(x.net)}</td><td className={cx("r num", tone(x.roi))}>{fSigned(x.roi)}</td><td className={cx("r num hide-s", tone(x.flatNet))}>{fUnits(x.flatNet)}</td>
                   </tr>

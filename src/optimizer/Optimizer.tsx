@@ -306,7 +306,7 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
                 <Empty title="No picks yet">{pool.length ? "Add picks from today's boards on the right. The optimizer then works out how to bet them: straights, round robins, a parlay, or nothing." : "Pull odds on a sport's board first. Picks come from today's pulled boards, at their latest prices."}</Empty>
               ) : (
                 <div style={{ overflowX: "auto" }}><table className="tbl dense">
-                  <thead><tr><th>Pick</th><th className="r">Odds</th><th className="r hide-s" title="The win % the price needs to break even">Break-even</th><th className="r" title="The app's probability: NBA market consensus where at least two other books price the line, otherwise DraftKings no-vig">App %</th><th className="r hide-s" title="The board model's production probability (not used unless you choose it)">Board</th><th className="r" title="Your own probability. Leave empty to use the app's.">My %</th><th className="r" title="Expected return per unit at the probability used">EV</th><th /></tr></thead>
+                  <thead><tr><th>Pick</th><th className="r">Odds</th><th className="r hide-s" title="The win % the price needs to break even">Break-even</th><th className="r hide-s" title="The app's probability: NBA market consensus where at least two other books price the line, otherwise DraftKings no-vig">App %</th><th className="r hide-s" title="The board model's production probability (not used unless you choose it)">Board</th><th className="r" title="Your own probability. Leave empty to use the app's.">My %</th><th className="r" title="Expected return per unit at the probability used">EV</th><th /></tr></thead>
                   <tbody>{resolved.map((r) => {
                     const p = r.pick, f = fresh.byId.get(p.id), ev = r.p != null ? r.p * dec(p.odds) - 1 : null;
                     const started = startedPick(p);
@@ -323,7 +323,7 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
                         </td>
                         <td className="r num">{fOdds(p.odds)}</td>
                         <td className="r num mid hide-s">{fPct(breakEven(p.odds))}</td>
-                        <td className="r num" title={`${p.app.label}. ${p.app.detail}`}>{p.app.p != null ? fPct(p.app.p) : "–"}<div className="note">{p.app.kind === "consensus" ? "consensus" : p.app.kind === "book-no-vig" ? "DK no-vig" : "none"}</div></td>
+                        <td className="r num hide-s" title={`${p.app.label}. ${p.app.detail}`}>{p.app.p != null ? fPct(p.app.p) : "–"}<div className="note">{p.app.kind === "consensus" ? "consensus" : p.app.kind === "book-no-vig" ? "DK no-vig" : "none"}</div></td>
                         <td className="r num hide-s" title={p.boardLabel}>{p.boardP != null ? <button type="button" className="link" title="Use the board model's % for this pick" onClick={() => setMyP(r.card.id, p.boardP)}>{fPct(p.boardP)}</button> : "–"}</td>
                         <td className="r"><PctInput value={r.card.myP} placeholder={p.app.p != null ? fNum(p.app.p * 100, 1) : "%"} label={`Your % for ${who(p)}`} onChange={(v) => setMyP(r.card.id, v)} /></td>
                         <td className={cx("r num", tone(ev))} style={{ fontWeight: 620 }}>{fSigned(ev)}{fateById.get(p.id) && !started ? <div className="note" style={{ fontWeight: 400 }}>{FATE[fateById.get(p.id)!.status]}</div> : null}</td>
@@ -401,19 +401,19 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
             {current && compare.length ? (
               <Panel title="Compared with the usual ways to bet it" sub={`Each at the same total stake (${u(rec && rec.metrics.stake > 0 ? rec.metrics.stake : s.budget)}), at the same probabilities.`} flush>
                 <div style={{ overflowX: "auto" }}><table className="tbl dense">
-                  <thead><tr><th>Split</th><th className="r">Expected profit</th><th className="r">Chance of profit</th><th className="r hide-s">Lose it all</th><th className="r" title="Certainty equivalent at your style: what the split is worth as a sure profit">Worth to you</th><th /></tr></thead>
+                  <thead><tr><th>Split</th><th className="r" style={{ whiteSpace: "normal" }}>Expected profit</th><th className="r" style={{ whiteSpace: "normal" }}>Chance of profit</th><th className="r hide-s">Lose it all</th><th className="r" style={{ whiteSpace: "normal" }} title="Certainty equivalent at your style: what the split is worth as a sure profit">Worth to you</th><th className="hide-s" /></tr></thead>
                   <tbody>{[...compare, ...(customRes && customStakes.length ? [{ id: "custom", label: "Your split", stakes: customStakes, metrics: customRes.metrics, note: undefined } as Structure] : [])].map((c) => {
                     const h = c.id === "custom" ? customH : hOf(eng(c.id)), m = c.metrics, on = m.stake > 0;
                     const ev = h ? h.ev : m.ev, pp = h ? h.pProfit : m.pProfit, pt = h ? h.pTotalLoss : m.pTotalLoss;
                     const top = (v: number, b: number) => on && Math.abs(v - b) < 1e-9;
                     return (
                       <tr key={c.id} className={c.id === "growth" ? "open" : ""}>
-                        <td><b>{c.label}</b>{c.note ? <span className="mid"> {c.note.replace(/^All on /, "all on ")}</span> : null}{c.id === "growth" && on ? <> <Badge kind="accent">Pick</Badge></> : null}</td>
+                        <td style={{ whiteSpace: "normal", minWidth: 140, paddingTop: 6, paddingBottom: 6 }}><b>{c.label}</b>{c.note ? <span className="mid"> {c.note.replace(/^All on /, "all on ")}</span> : null}{c.id === "growth" && on ? <> <Badge kind="accent">Pick</Badge></> : null}</td>
                         <td className={cx("r num", tone(ev))} style={{ fontWeight: top(m.ev, best((x) => x.ev)) ? 700 : 520 }}>{on ? su(ev) : "–"}</td>
                         <td className="r num" style={{ fontWeight: top(m.pProfit, best((x) => x.pProfit)) ? 700 : 520 }}>{on ? (h ? chance(pp, h.pProfitCI) : fPct(pp)) : "–"}</td>
                         <td className="r num hide-s">{on ? fPct(pt) : "–"}</td>
                         <td className={cx("r num", tone(m.ce))} style={{ fontWeight: top(m.ce, best((x) => x.ce)) ? 700 : 520 }}>{on ? su(m.ce) : "–"}</td>
-                        <td className="r">{on && c.id !== "custom" ? <Btn sm kind="ghost" title="Open this split in Customize" onClick={() => startCustom(c)}>Edit</Btn> : null}</td>
+                        <td className="r hide-s">{on && c.id !== "custom" ? <Btn sm kind="ghost" title="Open this split in Customize" onClick={() => startCustom(c)}>Edit</Btn> : null}</td>
                       </tr>
                     );
                   })}</tbody>
@@ -460,7 +460,7 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
                 <Switch on={showStarted} onChange={setShowStarted}>Started</Switch>
               </div>
             </div>
-            <div className="lineup">
+            <div className="lineup picklist">
               {poolRows.slice(0, 200).map((p) => {
                 const here = inCard.has(`${p.sportId}|${p.id}`), taken = cardGames.get(p.gameKey);
                 const appEv = p.app.p != null ? p.app.p * dec(p.odds) - 1 : null;

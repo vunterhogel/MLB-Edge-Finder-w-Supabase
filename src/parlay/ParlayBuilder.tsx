@@ -118,8 +118,8 @@ export default function ParlayBuilder({ active = true, navigate = null }) {
               <label className="frow" style={{ gridTemplateColumns: "1fr 160px" }}><span>Start</span><Select sm label="Start" value={f.kickoff} onChange={(kickoff) => setFilter({ kickoff })} options={[["upcoming", "Not started"], ["any", "Any"], ["started", "Started"]]} /></label>
               <label className="frow" style={{ gridTemplateColumns: "1fr 160px" }}><span>In-game snapshots</span><Select sm label="In-game snapshots" value={f.live} onChange={(live) => setFilter({ live })} options={[["include", "Include"], ["exclude", "Exclude"], ["only", "Only"]]} /></label>
               <div className="row wrap"><span className="mid grow">Sides</span><MultiPick label="Any side" selected={f.sides} options={sides} onChange={(v) => setFilter({ sides: v })} /></div>
-              <Field label="Leg odds no shorter than"><TextIn value={f.minOdds} onChange={(minOdds) => setFilter({ minOdds })} placeholder="-300" /></Field>
-              <Field label="Leg odds no longer than"><TextIn value={f.maxOdds} onChange={(maxOdds) => setFilter({ maxOdds })} placeholder="+300" /></Field>
+              <Field label="Leg odds no shorter than"><TextIn value={f.minOdds} onChange={(minOdds) => setFilter({ minOdds })} placeholder="e.g. -300" /></Field>
+              <Field label="Leg odds no longer than"><TextIn value={f.maxOdds} onChange={(maxOdds) => setFilter({ maxOdds })} placeholder="e.g. +300" /></Field>
               <Field label="Minimum model %"><TextIn value={f.minModel} onChange={(minModel) => setFilter({ minModel })} /></Field>
               <Field label="Minimum edge %"><TextIn value={f.minEdge} onChange={(minEdge) => setFilter({ minEdge })} /></Field>
               <Field label="Minimum EV %"><TextIn value={f.minEV} onChange={(minEV) => setFilter({ minEV })} /></Field>
@@ -141,18 +141,18 @@ export default function ParlayBuilder({ active = true, navigate = null }) {
             </Empty>
           ) : (
             <table className="tbl dense">
-              <thead><tr><th style={{ width: 96 }} title="Add to the slip, pin into every auto-built parlay, or exclude from the pool">Slip, pin, skip</th><th>Leg</th><th>Pick</th><th className="hide-s hide-m">Game</th><th className="hide-s">Starts</th><th className="r">Odds</th><th className="r">Model</th><th className="r" title="Expected return per unit. Hover a value for the edge.">EV</th></tr></thead>
+              <thead><tr><th style={{ width: 96 }} title="Add to the slip, pin into every auto-built parlay, or exclude from the pool">Slip, pin, skip</th><th>Leg</th><th className="hide-s">Pick</th><th className="hide-s hide-m">Game</th><th className="hide-s">Starts</th><th className="r">Odds</th><th className="r hide-s">Model</th><th className="r" title="Expected return per unit. Hover a value for the edge.">EV</th></tr></thead>
               <tbody>{pool.slice(0, 300).map((l) => { const on = slip.has(l.poolId), pin = pinned.has(l.poolId); return (
                 <tr key={l.poolId} className={on ? "open" : ""}>
                   <td style={{ whiteSpace: "nowrap" }}>
                     <Btn sm icon on={on} kind={on ? "" : "ghost"} aria-label={on ? "Remove from the slip" : "Add to the slip"} title={on ? "Remove from the slip" : "Add to the slip"} onClick={() => toggleMap(setSlip, l)}>{on ? <Check /> : <Plus />}</Btn>
                     <Btn sm icon on={pin} kind={pin ? "" : "ghost"} aria-label={pin ? "Unpin" : "Pin into every auto-built parlay"} title={pin ? "Pinned into every auto-built parlay. Click to unpin." : "Pin into every auto-built parlay"} onClick={() => toggleMap(setPinned, l)}><Pin /></Btn>
-                    <Btn sm icon kind="ghost" aria-label="Exclude from the pool" title="Exclude from the pool" onClick={() => exclude(l)}><Ban /></Btn>
+                    <Btn sm icon kind="ghost" className="hide-s" aria-label="Exclude from the pool" title="Exclude from the pool" onClick={() => exclude(l)}><Ban /></Btn>
                   </td>
-                  <td><span className="mid" style={{ display: "inline-block", verticalAlign: "-3px", marginRight: 8 }} title={SPORT_LABELS[l.sport] || l.sport}><SportIcon sport={l.sport} size={15} /></span>{l.isLine || !l.name ? <span className="dim">Game line</span> : <span className="name trunc" style={{ maxWidth: 118, display: "inline-block", verticalAlign: "bottom" }}>{l.name}</span>}{l.live ? <> <Badge kind="live" title="Logged while the game was in progress">Live</Badge></> : null}</td>
-                  <td className="pick"><span className="trunc" style={{ maxWidth: 156, display: "inline-block", verticalAlign: "bottom" }}><b>{legPick(l)}</b> <span className="mid">{l.type}</span></span></td>
+                  <td><span className="mid" style={{ display: "inline-block", verticalAlign: "-3px", marginRight: 8 }} title={SPORT_LABELS[l.sport] || l.sport}><SportIcon sport={l.sport} size={15} /></span>{l.isLine || !l.name ? <span className="dim">Game line</span> : <span className="name trunc" style={{ maxWidth: 118, display: "inline-block", verticalAlign: "bottom" }}>{l.name}</span>}{l.live ? <> <Badge kind="live" title="Logged while the game was in progress">Live</Badge></> : null}<div className="show-s sub"><b>{legPick(l)}</b> {l.type}</div></td>
+                  <td className="pick hide-s"><span className="trunc" style={{ maxWidth: 156, display: "inline-block", verticalAlign: "bottom" }}><b>{legPick(l)}</b> <span className="mid">{l.type}</span></span></td>
                   <td className="mid hide-s hide-m">{String(l.game).replace("@", " at ")}</td><td className="num mid hide-s" title={l.loggedAt ? `Logged ${new Date(l.loggedAt).toLocaleString()}` : undefined}>{kickLabel(l)}</td>
-                  <td className="r num">{fOdds(l.odds)}</td><td className="r num">{fPct(l.modelP)}</td><td className={cx("r num", tone(l.ev))} style={{ fontWeight: 620 }} title={`Edge ${fSigned(l.edge)}`}>{fSigned(l.ev)}</td>
+                  <td className="r num">{fOdds(l.odds)}</td><td className="r num hide-s">{fPct(l.modelP)}</td><td className={cx("r num", tone(l.ev))} style={{ fontWeight: 620 }} title={`Edge ${fSigned(l.edge)}`}>{fSigned(l.ev)}</td>
                 </tr>); })}</tbody>
             </table>
           )}

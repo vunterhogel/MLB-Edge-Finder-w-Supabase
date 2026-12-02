@@ -72,7 +72,7 @@ function Sidebar({ route, navigate, onFreshSports }) {
         <button type="button" className="ghostline row" onClick={openDataAccess} title="Your odds access code, and moving all of your data to another site address or device"><Database size={14} />Data and access</button>
         <div className="row" style={{ justifyContent: "space-between" }}>
           <Btn sm icon kind="ghost" aria-label={c.theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"} title="Switch theme" onClick={() => setTheme(c.theme === "dark" ? "light" : "dark")}>{c.theme === "dark" ? <Sun /> : <Moon />}</Btn>
-          <Btn sm icon kind="ghost" className="hide-s" aria-label={c.navMin ? "Expand the sidebar" : "Collapse the sidebar"} title={c.navMin ? "Expand the sidebar" : "Collapse the sidebar"} onClick={() => setNavMin(!c.navMin)}>{c.navMin ? <PanelLeftOpen /> : <PanelLeftClose />}</Btn>
+          <Btn sm icon kind="ghost" className="hide-s navtoggle" aria-label={c.navMin ? "Expand the sidebar" : "Collapse the sidebar"} title={c.navMin ? "Expand the sidebar" : "Collapse the sidebar"} onClick={() => setNavMin(!c.navMin)}>{c.navMin ? <PanelLeftOpen /> : <PanelLeftClose />}</Btn>
         </div>
       </div>
     </nav>

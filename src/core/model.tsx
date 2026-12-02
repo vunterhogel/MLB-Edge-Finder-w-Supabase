@@ -106,11 +106,11 @@ export function ModelPage({ sport, rows, settling, message, onSettle, onDownload
         <Panel title="By market" sub="Gap is hit rate minus what the model expected. Negative means the model ran hot on that market." flush>
           <table className="tbl inset">
             <thead><tr>
-              <Th k="type" sort={msort} onSort={setMsort}>Market</Th><Th k="n" sort={msort} onSort={setMsort} r>Plays</Th><Th k="model" sort={msort} onSort={setMsort} r>Model</Th><Th k="actual" sort={msort} onSort={setMsort} r>Hit rate</Th>
-              <Th k="gap" sort={msort} onSort={setMsort} r>Gap</Th><Th k="evN" sort={msort} onSort={setMsort} r className="hide-s">+EV plays</Th><Th k="evHit" sort={msort} onSort={setMsort} r className="hide-s">+EV hit rate</Th><Th k="evRoi" sort={msort} onSort={setMsort} r>+EV flat return</Th>
+              <Th k="type" sort={msort} onSort={setMsort}>Market</Th><Th k="n" sort={msort} onSort={setMsort} r>Plays</Th><Th k="model" sort={msort} onSort={setMsort} r className="hide-s">Model</Th><Th k="actual" sort={msort} onSort={setMsort} r>Hit rate</Th>
+              <Th k="gap" sort={msort} onSort={setMsort} r>Gap</Th><Th k="evN" sort={msort} onSort={setMsort} r className="hide-s">+EV plays</Th><Th k="evHit" sort={msort} onSort={setMsort} r className="hide-s">+EV hit rate</Th><Th k="evRoi" sort={msort} onSort={setMsort} r title="Flat 1 unit return on the plays the model rated +EV">+EV return</Th>
             </tr></thead>
             <tbody>{m.markets.slice().sort(cmp(msort.k, msort.d)).map((x) => (
-              <tr key={x.type}><td className="name">{x.type}</td><td className="r num">{x.n.toLocaleString()}</td><td className="r num mid">{fPct(x.model)}</td><td className="r num">{fPct(x.actual)}</td><td className="r"><Edge value={x.gap} scale={0.1} /></td><td className="r num hide-s">{x.evN.toLocaleString()}</td><td className="r num hide-s">{fPct(x.evHit)}</td><td className={cx("r num", tone(x.evRoi))}>{fSigned(x.evRoi)}</td></tr>
+              <tr key={x.type}><td className="name">{x.type}</td><td className="r num">{x.n.toLocaleString()}</td><td className="r num mid hide-s">{fPct(x.model)}</td><td className="r num">{fPct(x.actual)}</td><td className="r"><Edge value={x.gap} scale={0.1} /></td><td className="r num hide-s">{x.evN.toLocaleString()}</td><td className="r num hide-s">{fPct(x.evHit)}</td><td className={cx("r num", tone(x.evRoi))}>{fSigned(x.evRoi)}</td></tr>
             ))}</tbody>
           </table>
         </Panel>

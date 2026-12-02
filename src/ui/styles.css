@@ -114,7 +114,7 @@ h1, h2, h3, p { margin: 0; }
 .field:focus-within { border-color: var(--accent); }
 .field svg { width: 15px; height: 15px; color: var(--ink-3); flex: none; }
 .field input { border: 0; outline: 0; background: none; width: 100%; min-width: 0; }
-.field input::placeholder { color: var(--ink-3); }
+.field input::placeholder, input.field::placeholder, textarea.field::placeholder { color: var(--ink-3); opacity: .75; }
 .field.sm { height: 26px; padding: 0 7px; font-size: 12.5px; }
 select.field { appearance: none; padding-right: 26px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23808a94' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; }
 input.cell { width: 62px; height: 26px; padding: 0 7px; border-radius: 5px; border: 1px solid var(--line); background: transparent; text-align: right; }
@@ -189,7 +189,9 @@ button.name:hover { color: var(--accent); text-decoration: underline; text-under
 
 /* ---------- panels / stats ---------- */
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
-.panel > header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); min-height: 48px; }
+.panel > header { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); min-height: 48px; }
+/* a title block in a wrapping row keeps a readable width; the buttons beside it wrap below instead of squeezing it */
+.row.wrap > .grow, .panel > header > .grow { min-width: min(260px, 100%); }
 .panel > header h2 { font-size: 14px; font-weight: 660; font-stretch: 110%; }
 .panel > header p { color: var(--ink-3); font-size: 12.5px; }
 .panel .body { padding: 14px; }
@@ -235,8 +237,9 @@ button.name:hover { color: var(--accent); text-decoration: underline; text-under
 
 /* ---------- overlays ---------- */
 .pop-wrap { position: relative; display: inline-flex; }
-.pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; min-width: 260px; background: var(--raise); border-radius: 8px; box-shadow: var(--shadow); padding: 12px; display: grid; gap: 10px; }
-.pop.right { left: auto; right: 0; }
+.pop { position: fixed; z-index: 60; min-width: 260px; max-width: calc(100vw - 16px); overflow: auto; overscroll-behavior: contain; background: var(--raise); border-radius: 8px; box-shadow: var(--shadow); padding: 12px; display: grid; gap: 10px; align-content: start; }
+.pop.sheet { left: 0; right: 0; bottom: 0; top: auto; width: auto !important; max-width: none; min-width: 0; max-height: 78vh; border-radius: 14px 14px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+.pop-scrim { position: fixed; inset: 0; z-index: 59; background: rgba(0, 0, 0, .45); }
 .pop .frow { display: grid; grid-template-columns: 1fr 84px; align-items: center; gap: 10px; }
 .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; text-align: left; } .menu-item:hover { background: var(--panel-2); }
 .scrim { position: fixed; inset: 0; z-index: 50; background: rgba(5, 8, 12, 0.55); display: grid; place-items: center; padding: 20px; }
@@ -261,7 +264,27 @@ button.name:hover { color: var(--accent); text-decoration: underline; text-under
 .ticket { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 8px; background: var(--bg); }
 
 /* ---------- smaller laptops: drop the least important columns before anything scrolls sideways ---------- */
-@media (max-width: 1380px) { .tbl .hide-m { display: none; } .split { grid-template-columns: minmax(0, 1fr) 350px; } }
+@media (max-width: 1380px) {
+  .tbl .hide-m { display: none; } .split { grid-template-columns: minmax(0, 1fr) 350px; }
+  .tbl th.trk { width: 44px; } .edgebar { display: none; }
+  .tbl td, .tbl th { padding: 0 8px; }
+}
+/* small laptops and tablets in landscape: the sidebar shrinks to icons so the page keeps its width */
+@media (min-width: 901px) and (max-width: 1180px) {
+  .app, .app.nav-min { grid-template-columns: 60px minmax(0, 1fr); }
+  .brand b, .nav h3, .nav-item span, .nav-item .count, .credits, .proto-tag, .side-foot .ghostline, .navtoggle { display: none !important; }
+  .brand, .nav-item { justify-content: center; padding: 0; }
+  .side-foot { padding: 10px 8px; justify-items: center; }
+  .top { gap: 10px; padding: 0 14px; } .tab { padding: 0 9px; }
+  .split { grid-template-columns: minmax(0, 1fr) 320px; }
+  .tbl .hide-t { display: none; }
+}
+/* the top bar never pushes the page sideways: on a tight screen it scrolls on its own */
+.top { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; } .top::-webkit-scrollbar { display: none; }
+.top > * { flex-shrink: 0; }
+/* the preset button keeps one width whichever preset is on, so choosing one never reflows the toolbar */
+.presetbtn { width: 214px; justify-content: flex-start; }
+@media (max-width: 1380px) { .bar > label.field:first-child { width: 190px !important; } .presetbtn { width: 184px; } }
 
 /* ---------- phone ---------- */
 .menu-btn { display: none; }
@@ -286,7 +309,19 @@ button.name:hover { color: var(--accent); text-decoration: underline; text-under
   .game-when { white-space: normal; font-size: 12.5px; }
   .game-detail { padding: 4px 12px 16px; } .conds { grid-template-columns: minmax(0, 1fr); } .conds > div:nth-child(odd) { border-right: 0; }
   .split { grid-template-columns: minmax(0, 1fr); } .split > aside { border-left: 0; border-top: 1px solid var(--line); } .slip { position: static; max-height: none; }
-  .edgebar { display: none; }
+  .edgebar { display: none; } .tbl .hbar { display: none; }
+  /* the optimizer's pick list scrolls in its own box on a phone, so the card above stays a short scroll away */
+  .picklist { max-height: 62vh; overflow: auto; overscroll-behavior: contain; }
+}
+@media (max-width: 900px) {
+  /* phone top bar: title, date and refresh on the first line, the page's tabs on their own full-width line */
+  .top { flex-wrap: wrap; height: auto; min-height: 52px; padding: 8px 12px; row-gap: 2px; overflow: visible; }
+  .top .tabs { order: 20; flex: 0 0 calc(100% + 24px); margin: 0 -12px -8px; padding: 0 6px; height: 40px; overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--line); }
+  .top .tabs::-webkit-scrollbar { display: none; }
+  .top h1 { font-size: 16px; }
+  .datefield { width: 128px; }
+  .matchup { grid-template-columns: 46px auto 14px 46px auto; }
+  .game-actions .btn { padding: 0 9px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 

@@ -1,7 +1,8 @@
 /* Edge Finder interface kit: the shared building blocks every page uses (buttons, selects, tables,
    popovers, toasts, dialogs, team tiles, icons) plus the number formatters. Styling lives in
    ui/styles.css. Nothing here knows about a sport or a model. */
-import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Menu, Search, X } from "lucide-react";
 import { teamColor } from "./teams";
 
@@ -130,19 +131,53 @@ export function Select({ value, onChange, options, label, sm = false, width, tit
 // a labelled field in a filter popover or form
 export const Field = ({ label, children, title }) => <label className="frow" title={title}><span>{label}</span>{children}</label>;
 export const TextIn = ({ value, onChange, placeholder = "any", width, num = true, ...p }) => <input className={cx("field sm", num && "num")} style={{ width }} value={value} placeholder={placeholder} inputMode={num ? "decimal" : undefined} onChange={(e) => onChange(e.target.value)} {...p} />;
+/* A popover (filters, menus, pickers). It renders on top of the page (a portal), placed under its button and kept
+   inside the screen, so a scrolling table or toolbar can never cut it off. On a phone it opens as a sheet from the
+   bottom of the screen. */
+const OPEN_POPS = [];
 export function Pop({ button, children, right = false, width }) {
-  const [open, setOpen] = useState(false), ref = useRef(null);
+  const [open, setOpen] = useState(false), ref = useRef(null), popRef = useRef(null);
+  const [pos, setPos] = useState(null);
   useEffect(() => {
     if (!open) return;
-    const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    const k = (e) => { if (e.key === "Escape") setOpen(false); };
+    const me = { pop: popRef };
+    OPEN_POPS.push(me);
+    // a click inside this popover, its button, or a popover opened from inside it (a picker in a filter panel) keeps it open
+    const inside = (t) => (ref.current && ref.current.contains(t)) || OPEN_POPS.slice(OPEN_POPS.indexOf(me)).some((o) => o.pop.current && o.pop.current.contains(t));
+    const h = (e) => { if (!inside(e.target)) setOpen(false); };
+    const k = (e) => { if (e.key === "Escape" && OPEN_POPS[OPEN_POPS.length - 1] === me) setOpen(false); };
     document.addEventListener("pointerdown", h); document.addEventListener("keydown", k);
-    return () => { document.removeEventListener("pointerdown", h); document.removeEventListener("keydown", k); };
+    return () => { document.removeEventListener("pointerdown", h); document.removeEventListener("keydown", k); OPEN_POPS.splice(OPEN_POPS.indexOf(me), 1); };
   }, [open]);
+  // place it: under the button, flipped above when there's more room there, clamped to the screen
+  useLayoutEffect(() => {
+    if (!open) { setPos(null); return; }
+    const place = () => {
+      const b = ref.current && ref.current.getBoundingClientRect(), el = popRef.current;
+      if (!b || !el) return;
+      const W = window.innerWidth, H = window.innerHeight, M = 8;
+      if (W <= 600) { setPos({ sheet: true }); return; }
+      const w = Math.min(el.offsetWidth, W - 2 * M);
+      let left = right ? b.right - w : b.left;
+      left = Math.max(M, Math.min(left, W - M - w));
+      const below = H - b.bottom - M - 6, above = b.top - M - 6;
+      const up = el.scrollHeight > below && above > below;
+      const maxH = Math.max(160, up ? above : below);
+      setPos(up ? { left, bottom: H - b.top + 6, maxH } : { left, top: b.bottom + 6, maxH });
+    };
+    place();
+    const onMove = () => place();
+    window.addEventListener("resize", onMove); window.addEventListener("scroll", onMove, true);
+    return () => { window.removeEventListener("resize", onMove); window.removeEventListener("scroll", onMove, true); };
+  }, [open, right]);
+  const style = pos && pos.sheet ? {} : { width, left: pos ? pos.left : -9999, top: pos ? pos.top : 0, bottom: pos ? pos.bottom : undefined, maxHeight: pos ? pos.maxH : undefined, visibility: pos ? "visible" : "hidden" };
   return (
     <span className="pop-wrap" ref={ref}>
       {button(open, () => setOpen((o) => !o))}
-      {open ? <div className={cx("pop", right && "right")} style={{ width }}>{typeof children === "function" ? children(() => setOpen(false)) : children}</div> : null}
+      {open ? createPortal(<>
+        {pos && pos.sheet ? <div className="pop-scrim" onPointerDown={() => setOpen(false)} /> : null}
+        <div ref={popRef} className={cx("pop", pos && pos.sheet && "sheet")} style={style as React.CSSProperties}>{typeof children === "function" ? children(() => setOpen(false)) : children}</div>
+      </>, document.body) : null}
     </span>
   );
 }

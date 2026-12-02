@@ -162,10 +162,10 @@ export default function Today({ active = true, navigate }) {
             <Panel title="Best plays on the board" sub="Highest expected return across every sport: model at 50% or better, one side per market" flush>
               {best.length ? (
                 <table className="tbl inset">
-                  <thead><tr><th><span className="sr">Sport</span></th><th>Player</th><th>Pick</th><th className="r">Odds</th><th className="r hide-s">Model</th><th className="r">EV</th><th /></tr></thead>
+                  <thead><tr><th><span className="sr">Sport</span></th><th>Player</th><th className="hide-s">Pick</th><th className="r">Odds</th><th className="r hide-s">Model</th><th className="r">EV</th><th /></tr></thead>
                   <tbody>{best.map(({ e, id }) => { const on = trackedKeys[id].has(e.id); return (
                     <tr key={`${id}:${e.id}`}>
-                      <td><SportTag icon sport={id} label={HUB_SPORT[id].label} /></td><td className="name">{e.name}</td><td className="pick"><b>{pickLabel(e, HUB_SPORT[id].rowCfg)}</b> <span className="mid">{e.type}</span></td>
+                      <td><SportTag icon sport={id} label={HUB_SPORT[id].label} /></td><td><span className="name">{e.name}</span><div className="show-s sub"><b>{pickLabel(e, HUB_SPORT[id].rowCfg)}</b> {e.type}</div></td><td className="pick hide-s"><b>{pickLabel(e, HUB_SPORT[id].rowCfg)}</b> <span className="mid">{e.type}</span></td>
                       <td className="r num">{fOdds(e.odds)}</td><td className="r num hide-s">{fPct(e.modelP)}</td><td className={cx("r num", tone(e.ev))} style={{ fontWeight: 620 }}>{fSigned(e.ev)}</td>
                       <td className="r">{on ? <Btn sm icon on aria-label="Tracked" title="Tracked. Click to remove it from My bets." onClick={() => untrack(id, e)}><Check /></Btn> : <Btn sm icon aria-label="Track this play" title="Track this play" onClick={() => track(id, e)}><Plus /></Btn>}</td>
                     </tr>); })}</tbody>

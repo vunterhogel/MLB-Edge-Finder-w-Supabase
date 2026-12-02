@@ -166,7 +166,7 @@ export function PlayerAnalysis({ view, profile, spot, detail, projections, board
       <Panel title="Current board markets" sub={boardEntries.length ? `${boardEntries.length} priced market${boardEntries.length === 1 ? "" : "s"} for this player` : boardGameCount ? "This game's odds are loaded, but no markets matched this player" : "Pull odds from the Slate or from this page to price his markets"} flush>
         {sortedMkts.length ? (
           <table className="tbl inset">
-            <BoardHead wide={false} sort={sort} onSort={setSort} />
+            <BoardHead wide={false} sort={sort} onSort={setSort} signals={rowCfg.hasSignals !== false} />
             <tbody>{sortedMkts.map((e) => <BoardRow key={e.id} wide={false} e={e} sportId={sportId} cfg={rowCfg} bookLabel={bookLabel} tracked={trackedKeys.has(e.id)} onTrack={onTrack} onUntrack={onUntrack} />)}</tbody>
           </table>
         ) : <div className="note" style={{ padding: 14 }}>No odds rows for this player yet.</div>}

@@ -26,7 +26,9 @@ const EMPTY_F = { q: "", cls: "all", cat: "all", game: "all", side: "all", minEd
 const BUILT_IN_PRESETS = [
   { id: "all", name: "Everything", f: {} },
   { id: "ev", name: "+EV, best side", f: { evOnly: true, best: true } },
-  { id: "signal", name: "Strong signal, projection agrees", f: { signal: "strong", aligned: true } },
+  { id: "signal", name: "Strong signal, projection agrees", f: { signal: "strong", aligned: true }, needsSignals: true },
+  // sports with no calibrated signal thresholds yet (config.SIGNAL_RULES empty) get this one instead
+  { id: "aligned", name: "+EV, projection agrees", f: { evOnly: true, aligned: true }, noSignals: true },
 ];
 const LS_PRESETS = "ef_board_presets_v1", LS_VIEW = "ef_board_view_v1";
 const CHIP = {
@@ -50,7 +52,10 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   // game-line / yes-no market lists and its calibrated signal thresholds (config.SIGNAL_RULES).
   const isYesNoType = sport.config.isYesNoType || null;
   const getDeltaSignal = useMemo(() => makeDeltaSignal(sport.config.SIGNAL_RULES), [sport]);
-  const rowCfg = useMemo(() => ({ isLineType, isYesNoType, getDeltaSignal }), [sport, getDeltaSignal]);
+  // the projection signal (delta gate) only exists for a sport with calibrated thresholds; without them the column,
+  // filter and preset would never show anything, so they're left out rather than shown empty
+  const hasSignals = Object.keys(sport.config.SIGNAL_RULES || {}).length > 0;
+  const rowCfg = useMemo(() => ({ isLineType, isYesNoType, getDeltaSignal, hasSignals }), [sport, getDeltaSignal, hasSignals]);
   const meta = sport.meta;
   const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const [date, setDate] = useState(todayStr());
@@ -514,7 +519,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       if (!isNaN(minD) && getDelta(e) < minD) return false;
       if (!isNaN(maxD) && getDelta(e) > maxD) return false;
       if (f.aligned) { const d = getDelta(e); if (e.side === "over" && d <= 0) return false; if (e.side === "under" && d >= 0) return false; }
-      if (f.signal !== "all") { const sig = getDeltaSignal(e.type, e.proj, e.line); if (f.signal === "strong" && sig !== "strong") return false; if (f.signal === "moderate" && sig == null) return false; }
+      if (hasSignals && f.signal !== "all") { const sig = getDeltaSignal(e.type, e.proj, e.line); if (f.signal === "strong" && sig !== "strong") return false; if (f.signal === "moderate" && sig == null) return false; }
       if (!matchesQuery(e, f.q)) return false;
       return true;
     });
@@ -522,11 +527,11 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     if (f.best) { const top = new Map(); for (const e of rows) { const k = `${e.gamePk}|${e.playerId}|${e.type}|${e.line}`; const c = top.get(k); if (!c || (e.ev ?? -9) > (c.ev ?? -9)) top.set(k, e); } rows = [...top.values()]; }
     const key = boardSort.k, val = (e) => (key === "delta" ? getDelta(e) : key === "odds" ? amToB(Number(e.odds)) : e[key]);
     return rows.sort((a, b) => { const x = val(a), y = val(b); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (typeof x === "string" ? x.localeCompare(String(y)) : x - y) * boardSort.d; });
-  }, [boardEntries, boardSort, f]);
+  }, [boardEntries, boardSort, f, hasSignals]);
   const boardGroups = useMemo(() => (boardView === "grouped" ? STAT_ORDER.map((t) => [t, boardRows.filter((e) => e.type === t)]).filter((g) => g[1].length) : [[null, boardRows]]), [boardRows, boardView]);
-  const activeKeys = Object.keys(EMPTY_F).filter((k) => f[k] !== EMPTY_F[k]);
+  const activeKeys = Object.keys(EMPTY_F).filter((k) => f[k] !== EMPTY_F[k] && (hasSignals || k !== "signal"));
   const chipKeys = activeKeys.filter((k) => CHIP[k]);
-  const allPresets = [...BUILT_IN_PRESETS, ...presets];
+  const allPresets = [...BUILT_IN_PRESETS.filter((p) => (hasSignals ? !p.noSignals : !p.needsSignals)), ...presets];
   const samePreset = (p) => Object.keys(EMPTY_F).every((k) => k === "q" || k === "game" || f[k] === ({ ...EMPTY_F, ...p.f })[k]);
   const currentPreset = allPresets.find(samePreset) || null;
   function savePreset() {
@@ -782,7 +787,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
                     <div className="game-actions" onClick={(e) => e.stopPropagation()}>
                       <span className="hide-s">{trackedByGame[g.pk] ? <Badge kind="accent" title={`${trackedByGame[g.pk]} open tracked bet${trackedByGame[g.pk] === 1 ? "" : "s"} on this game`}>{trackedByGame[g.pk]} tracked</Badge> : null}</span>
                       {g.manual || fin ? <span /> : hasOdds
-                        ? <Btn disabled={busy || !!pullingAll} title={`${hasOdds} priced plays on the Board. Pull this game's odds again.`} onClick={() => getOdds(g)}><RefreshCw />{busy ? "Pulling" : pulledAt[g.pk] ? `Pulled ${clock(pulledAt[g.pk])}` : "Pull again"}</Btn>
+                        ? <Btn disabled={busy || !!pullingAll} title={`${hasOdds} priced plays on the Board. Pull this game's odds again.`} onClick={() => getOdds(g)}><RefreshCw />{busy ? "Pulling" : pulledAt[g.pk] ? <><span className="hide-s">Pulled </span>{clock(pulledAt[g.pk])}</> : "Pull again"}</Btn>
                         : <Btn kind="primary" disabled={busy || !!pullingAll} onClick={() => getOdds(g)}><Download />{busy ? "Pulling" : "Pull odds"}</Btn>}
                     </div>
                     <Expander open={isOpen} label={isOpen ? "Hide lineups" : "Show lineups"} onClick={(e) => { e.stopPropagation(); expand(g); }} />
@@ -828,18 +833,20 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
             <Pop width={320} button={(o, t) => <Btn on={o || moreCount > 0} onClick={t}><ListFilter />Filters{moreCount ? ` (${moreCount})` : ""}</Btn>}>
               <Field label="Minimum EV %"><TextIn value={f.minEV} onChange={(minEV) => setF({ minEV })} /></Field>
               <Field label="Minimum edge %"><TextIn value={f.minEdge} onChange={(minEdge) => setF({ minEdge })} /></Field>
-              <Field label="Minimum model %"><TextIn value={f.minModel} onChange={(minModel) => setF({ minModel })} placeholder="65" /></Field>
-              <Field label="Projection gap, at least" title="Projection minus the line"><TextIn value={f.minDelta} onChange={(minDelta) => setF({ minDelta })} placeholder="0.5" /></Field>
-              <Field label="Projection gap, at most" title="Projection minus the line"><TextIn value={f.maxDelta} onChange={(maxDelta) => setF({ maxDelta })} placeholder="2.0" /></Field>
-              <Field label="Odds no shorter than"><TextIn value={f.minOdds} onChange={(minOdds) => setF({ minOdds })} placeholder="-300" /></Field>
-              <Field label="Odds no longer than"><TextIn value={f.maxOdds} onChange={(maxOdds) => setF({ maxOdds })} placeholder="+300" /></Field>
-              <Field label="Projection signal"><Select sm label="Projection signal" value={f.signal} onChange={(signal) => setF({ signal })} options={[["all", "Any"], ["moderate", "Moderate +"], ["strong", "Strong"]]} /></Field>
+              <Field label="Minimum model %"><TextIn value={f.minModel} onChange={(minModel) => setF({ minModel })} placeholder="e.g. 65" /></Field>
+              <Field label="Projection gap, at least" title="Projection minus the line"><TextIn value={f.minDelta} onChange={(minDelta) => setF({ minDelta })} placeholder="e.g. 0.5" /></Field>
+              <Field label="Projection gap, at most" title="Projection minus the line"><TextIn value={f.maxDelta} onChange={(maxDelta) => setF({ maxDelta })} placeholder="e.g. 2.0" /></Field>
+              <Field label="Odds no shorter than"><TextIn value={f.minOdds} onChange={(minOdds) => setF({ minOdds })} placeholder="e.g. -300" /></Field>
+              <Field label="Odds no longer than"><TextIn value={f.maxOdds} onChange={(maxOdds) => setF({ maxOdds })} placeholder="e.g. +300" /></Field>
+              {hasSignals ? <Field label="Projection signal"><Select sm label="Projection signal" value={f.signal} onChange={(signal) => setF({ signal })} options={[["all", "Any"], ["moderate", "Moderate +"], ["strong", "Strong"]]} /></Field> : null}
               <Field label="Type"><Select sm label="Type" value={f.cls} onChange={(cls) => setF({ cls })} options={[["all", "All"], ["props", "Props"], ["lines", "Lines"]]} /></Field>
               <Switch on={f.aligned} onChange={(aligned) => setF({ aligned })} title="Only plays where the projection sits on the bet's side of the line">Projection agrees with the side</Switch>
             </Pop>
+            {/* on a phone the sortable columns are hidden, so sorting moves here */}
+            <span className="show-s"><Select label="Sort" value={`${boardSort.k}:${boardSort.d}`} onChange={(v) => { const [k, d] = v.split(":"); setBoardSort({ k, d: Number(d) }); }} options={[["ev:-1", "EV, high to low"], ["edge:-1", "Edge, high to low"], ["modelP:-1", "Model, high to low"], ["delta:-1", "Projection gap, high to low"], ["delta:1", "Projection gap, low to high"], ["odds:-1", "Longest odds first"], ["odds:1", "Shortest odds first"], ["name:1", "Player, A to Z"]].concat([[`${boardSort.k}:${boardSort.d}`, "Sorted by a column"]].filter(([v]) => !["ev:-1", "edge:-1", "modelP:-1", "delta:-1", "delta:1", "odds:-1", "odds:1", "name:1"].includes(v)))} /></span>
             <span className="grow" />
             {Object.keys(coverage).length > 0 ? <Btn icon on={showCoverage} onClick={toggleShowCoverage} aria-label="Odds feed diagnostics" title="Odds feed diagnostics for each pulled game"><Bug /></Btn> : null}
-            <Pop right width={300} button={(o, t) => <Btn on={o} onClick={t}><BookmarkPlus /><span className="trunc" style={{ maxWidth: 170 }}>{currentPreset ? currentPreset.name : "Presets"}</span><ChevronDown /></Btn>}>
+            <Pop right width={300} button={(o, t) => <Btn on={o} onClick={t} className="presetbtn" title={currentPreset ? `Preset: ${currentPreset.name}` : "Presets"}><BookmarkPlus /><span className="trunc grow" style={{ textAlign: "left" }}>{currentPreset ? currentPreset.name : "Custom filters"}</span><ChevronDown /></Btn>}>
               {(close) => (<>
                 <div style={{ display: "grid", gap: 2 }}>
                   {allPresets.map((p) => (
@@ -855,7 +862,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
                 </div>
               </>)}
             </Pop>
-            <Btn kind="primary" disabled={!untrackedCount} title="Track every play in the current view" onClick={() => (untrackedCount > 25 ? confirmDialog({ title: `Track ${untrackedCount} plays?`, body: "Every play in the current view that you are not already tracking is added to My bets at 1 unit.", confirm: "Track all", onConfirm: trackAllFiltered }) : trackAllFiltered())}>Track all ({untrackedCount})</Btn>
+            <Btn kind="primary" style={{ minWidth: 132 }} disabled={!untrackedCount} title="Track every play in the current view" onClick={() => (untrackedCount > 25 ? confirmDialog({ title: `Track ${untrackedCount} plays?`, body: "Every play in the current view that you are not already tracking is added to My bets at 1 unit.", confirm: "Track all", onConfirm: trackAllFiltered }) : trackAllFiltered())}>Track all ({untrackedCount})</Btn>
           </div>
           <div className="bar tight">
             <Switch on={f.evOnly} onChange={(evOnly) => setF({ evOnly })}>+EV only</Switch>
@@ -892,7 +899,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
             ) : null}
             {!boardRows.length ? <Empty title="Nothing matches these filters" action={<Btn onClick={clearFilters}>Clear filters</Btn>}>{boardEntries.length.toLocaleString()} plays are on the board for {boardGames.length} game{boardGames.length === 1 ? "" : "s"}.</Empty> : (
               <table className="tbl">
-                <BoardHead sort={boardSort} onSort={setBoardSort} />
+                <BoardHead sort={boardSort} onSort={setBoardSort} signals={hasSignals} />
                 <tbody>
                   {boardGroups.map(([t, list]) => {
                     if (budget <= 0) return null;
