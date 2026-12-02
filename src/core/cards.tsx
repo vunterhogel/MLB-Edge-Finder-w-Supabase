@@ -18,7 +18,7 @@ export function MathPanel({ r, bookLabel = null, onPlayer = null }) {
   const q = 1 - p, calc = r.calc || null, live = calc && calc.live;
   const mults = (calc && calc.mults ? calc.mults : []).filter(([, v]) => Math.abs(Number(v) - 1) > 0.0005);
   const pm = projMeta(r.proj, r.line, r.side);
-  const sug = suggestedUnits(p, Number(r.odds));
+  const sug = suggestedUnits(p, Number(r.odds)), rl = rawLean(r), pl = r.line !== "" && r.line != null ? `${r.side} ${r.line}` : r.name;
   return (
     <div className="mathgrid">
       <div>
@@ -41,8 +41,9 @@ export function MathPanel({ r, bookLabel = null, onPlayer = null }) {
           <dt>{bookLabel || "Book"} price</dt><dd>{fOdds(r.odds)}{r.b != null ? <span className="dim"> pays ${Number(r.b).toFixed(2)} per $1</span> : null}</dd>
           <dt>Implied by that price</dt><dd>{fPct(impliedProb(Number(r.odds)))}</dd>
           <dt>{r.devigged ? "Market with the vig removed" : "Market (one side only, vig left in)"}</dt><dd>{fPct(r.novig)}</dd>
-          <dt>Model: P({r.side} {r.line})</dt><dd style={{ fontWeight: 640 }}>{fPct(p)}</dd>
-          <dt>Fair price at the model</dt><dd>{r.fair}</dd>
+          {rl ? <><dt>Model, raw: P({pl})</dt><dd>{fPct(rl.raw)} <span className="dim">({fDelta(rl.lean * 100, 1)} pts vs market)</span></dd><dt>How much of that counts</dt><dd className="dim" style={{ whiteSpace: "normal" }}>{rl.use}</dd></> : null}
+          <dt>{rl ? "Price used" : "Model"}: P({pl})</dt><dd style={{ fontWeight: 640 }}>{fPct(p)}</dd>
+          <dt>Fair price at {rl ? "the price used" : "the model"}</dt><dd>{r.fair}</dd>
           <dt>Edge (model minus market)</dt><dd className={tone(r.edge)}>{r.edge != null ? `${fDelta(r.edge * 100, 1)} pts` : "–"}</dd>
           <dt>Expected return per unit</dt><dd className={tone(r.ev)} style={{ fontWeight: 640 }}>{fSigned(r.ev)}</dd>
           <dt>Suggested stake (quarter Kelly)</dt><dd>{sug ? `${sug}u` : "No bet"}</dd>
@@ -62,6 +63,20 @@ export function MathPanel({ r, bookLabel = null, onPlayer = null }) {
   );
 }
 
+/* The model's own raw probability, beside the one EV uses (Hunter, 12/2: nothing hidden). Production prices are
+   ref + w x (raw - ref), where w is the share of the model's lean a market has earned (core/provenance.ts); for a
+   market at weight 0 the price is the market's and the raw estimate is shown here, grey, for reference only. */
+export function rawLean(r) {
+  if (r.rawModelP == null || r.modelP == null) return null;
+  const raw = Number(r.rawModelP), lean = raw - Number(r.ref != null ? r.ref : r.novig != null ? r.novig : r.modelP);
+  if (Math.abs(raw - Number(r.modelP)) < 0.005) return null;
+  const w = r.effW != null ? Number(r.effW) : 0;
+  const v = r.validation || (w > 0 ? "" : "market-only");
+  const use = w > 0 ? `${Math.round(w * 100)}% of its lean counts toward EV${v === "pre-registered" ? " (weight under test)" : v === "legacy" ? " (legacy weight)" : ""}`
+    : v === "unvalidated" ? "Not used in EV: this market has no model weight set" : "Not used in EV: the model hasn't shown it beats the market here yet";
+  return { raw, lean, w, use };
+}
+
 /* One Board play as a table row. `wide` adds the Player and Game columns (the Board); the player page leaves them out. */
 export const BoardRow = React.memo(function BoardRow({ e, sportId, cfg, tracked, onTrack, onUntrack = null, onPlayer = null, bookLabel = null, wide = true }) {
   const [open, setOpen] = useState(false);
@@ -69,7 +84,7 @@ export const BoardRow = React.memo(function BoardRow({ e, sportId, cfg, tracked,
   const pm = !isLine && !yn ? projMeta(e.proj, e.line, e.side) : null;
   const sig = cfg.getDeltaSignal(e.type, e.proj, e.line);
   const suppressed = e.outsSanityFailed || e.suppressNote;
-  const pick = pickLabel(e, cfg), n = wide ? 12 : 10;
+  const pick = pickLabel(e, cfg), n = wide ? 12 : 10, rl = rawLean(e);
   return (<>
     <tr className={open ? "open" : ""}>
       <td><Expander open={open} onClick={() => setOpen((o) => !o)} label={open ? "Hide the math" : "Show the math"} /></td>
@@ -79,7 +94,7 @@ export const BoardRow = React.memo(function BoardRow({ e, sportId, cfg, tracked,
       <td className="r num">{fOdds(e.odds)}</td>
       <td className="r num hide-s">{yn ? fPct(e.proj) : e.proj == null ? "–" : <>{Number(e.proj).toFixed(2)}{pm ? <span className={pm.strength === "miss" ? "neg" : pm.strength === "thin" ? "dim" : "pos"} style={{ display: "inline-block", minWidth: 44 }} title="How far the projection sits on this side of the line"> {fDelta(pm.delta)}</span> : null}</>}</td>
       <td className="r num mid hide-s hide-m">{fPct(e.novig)}</td>
-      <td className="r num hide-s">{fPct(e.modelP)} <span className="dim">{e.fair}</span></td>
+      <td className="r num hide-s">{fPct(e.modelP)} <span className="dim">{e.fair}</span>{rl ? <div className="dim" style={{ fontSize: 12 }} title={`The model's own estimate. ${rl.use}.`}>raw {fPct(rl.raw)}</div> : null}</td>
       <td className="r hide-s">{suppressed ? <span className="dim">{"–"}</span> : <Edge value={e.edge} />}</td>
       <td className={cx("r num", suppressed ? "warn" : tone(e.ev))} style={{ fontWeight: 620 }}>{suppressed ? <Badge kind="warn" title={`${e.suppressNote || "Stale innings data"}: edge suppressed`}>Check</Badge> : fSigned(e.ev)}</td>
       <td className="c hide-s hide-m">{sig ? <span className={cx("sig", sig)} title={`${sig === "strong" ? "Strong" : "Moderate"} projection signal`} /> : null}</td>
@@ -99,7 +114,7 @@ export function BoardHead({ sort = null, onSort = null, wide = true }) {
       <H k="odds" r>Odds</H>
       <H k="delta" r className="hide-s" title="Model projection, and how far it sits on this side of the line">Projection</H>
       <H k="novig" r className="hide-s hide-m" title="Market probability with the vig removed">Market</H>
-      <H k="modelP" r className="hide-s" title="Model probability and the fair price at that probability">Model</H>
+      <H k="modelP" r className="hide-s" title="The probability EV uses, and its fair price. Grey: the model's own raw estimate, where it differs">Model</H>
       <H k="edge" r className="hide-s" title="Model minus market">Edge</H>
       <H k="ev" r title="Expected return per unit staked">EV</H>
       <th className="c hide-s hide-m" title="Projection signal">Signal</th>
