@@ -7,6 +7,7 @@ import { GAMELOG_ROWS, ESPN_WEB, TREND_PROPS, actualFor, buildGameLineEntries, b
 import { CALIB_KEEP, MODEL_VERSION, ONE_SIDED_GAMMA, SHADOW_KEEP, SHADOW_KEEP_DEFAULT, SHADOW_LABEL, propPlayFactor, evalBet, gameProbs, projectProp } from "./engine";
 import { analysisCtx, featuredFromRosterAndDepth, playerCtx, posKey, propsForKind, propsForPos, rosterSpot } from "./context";
 import { createStorage } from "../../core/storage";
+import { marginOf } from "../../core/lab/engine";
 import { clamp, gradeBet } from "../../core/math";
 import { logSections } from "../../core/playerLog";
 import { injuryChip } from "../../core/slate";
@@ -167,6 +168,9 @@ function findPlayerInSlate(playerId, games) {
   return null;
 }
 /* ---------------- Trends ---------------- */
+// Trend Lab: what each game-log row says about the game (core/lab/engine.ts). No playing-time stat in the log.
+const labMeta = (r) => ({ date: r.date || null, opp: r.opp || null, home: r.atVs ? r.atVs !== "@" : null, min: null, margin: marginOf(r.result, r.score), post: false });
+
 function trendSubjects(g, d) {
   const out = [];
   for (const side of ["home", "away"]) {
@@ -350,6 +354,7 @@ const NFL = {
     buildTrendCard: (p, _pid, type, games, g, isHome, entries, n) => buildTrendCard(p, posKey(p.pos), type, games ? { games } : null, g, isHome, entries, n),
   },
   model: { projectProp },
+  lab: { value: trendValueForGame, meta: labMeta, timeLabel: "" },
   loadGameDetail, buildPropEntries, analysisCtx, trendSubjects, augmentResults,
   propsForKind,
   gradeLineResult,

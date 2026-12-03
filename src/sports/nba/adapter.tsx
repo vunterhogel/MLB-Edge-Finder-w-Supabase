@@ -9,6 +9,7 @@ import { clamp, gradeBet } from "../../core/math";
 import { jget, espnWeb } from "../../core/espn";
 import { normName } from "../../core/odds";
 import { createStorage } from "../../core/storage";
+import { marginOf } from "../../core/lab/engine";
 import { logSections } from "../../core/playerLog";
 import { injuryChip } from "../../core/slate";
 
@@ -206,6 +207,9 @@ function buildPropEntries(g, d, rows, book) {
   return entries;
 }
 
+// Trend Lab: what each game-log row says about the game (core/lab/engine.ts)
+const labMeta = (r) => ({ date: r.date || null, opp: r.opp || null, home: r.atVs ? r.atVs !== "@" : null, min: r.min != null ? Number(r.min) : null, margin: marginOf(r.result, r.score), post: !!r.postseason });
+
 function trendSubjects(g, d) {
   const out = [];
   for (const side of ["home", "away"]) {
@@ -384,6 +388,7 @@ const NBA = {
     buildTrendCard: (p, pid, type, games, g, isHome, entries, n) => buildTrendCard({ ...p, id: pid }, type, { games }, g, isHome, entries, n),
   },
   model: { projectProp: projectPlayer },
+  lab: { value: trendValueForGame, meta: labMeta, timeLabel: "minutes" },
   loadGameDetail, buildPropEntries, analysisCtx, trendSubjects,
   propsForKind: () => ALL_PLAYER_PROPS,
   gradeLineResult,

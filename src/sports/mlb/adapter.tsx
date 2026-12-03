@@ -9,6 +9,7 @@ import { normName } from "../../core/odds";
 import { playerView } from "./view";
 import { actualFor, findPlayerInSlate, gradeBet, gradeLine, profitUnits } from "./settle";
 import { createStorage } from "../../core/storage";
+import { trendValueForGame } from "./data";
 
 // mlbef_* keys (unchanged); Home Run defaults to ESPN BET because DraftKings often omits that market
 const storage = createStorage("mlbef", MODEL_VERSION, { "Home Run": "espnbet" });
@@ -132,6 +133,9 @@ function analysisCtx(analysisDetail, analysisSpot, analysisProfile) {
 }
 
 /* ---- Trends: which players + props get trend cards for a loaded game ---- */
+// Trend Lab: what each game-log row says about the game (core/lab/engine.ts). Playing time = plate appearances
+// (batters) or batters faced (pitchers); MLB's game log has no score.
+const labMeta = (r) => { const s = r.stat || {}; const pa = s.plateAppearances != null ? s.plateAppearances : s.battersFaced; return { date: r.date || null, opp: r.opponent || null, home: r.homeAway ? r.homeAway === "vs" : null, min: pa != null ? Number(pa) : null, margin: null, post: false }; };
 function trendSubjects(g, d) {
   const out = [];
   for (const pid in d.hitters) { const h = d.hitters[pid]; out.push({ player: h, pid, props: HITTER_PROPS, isHome: h.side === "home" }); }
@@ -262,6 +266,7 @@ const MLB = {
   storage, policy,
   api: { fetchSchedule, fetchOddsEvents, fetchEventOdds, matchEvent, oddsDebug, parseEventOdds, parseGameOdds, matchCurrentOdds, buildGameLineEntries, fetchGameResult, searchPlayers, fetchPlayerAnalysisProfile, findPlayerInSlate, buildTrendCard },
   model: { projectProp },
+  lab: { value: trendValueForGame, meta: labMeta, timeLabel: "plate appearances" },
   loadGameDetail, buildPropEntries, analysisCtx, trendSubjects, propsForKind,
   gradeLineResult, gradeTrackedProp, gradeLogProp, draftCtx, draftDefaults,
   game, slateView, playerView,

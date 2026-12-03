@@ -128,24 +128,27 @@ function ThSort({ k, sort, onSort, r = false, c = false, className = "", title, 
 }
 
 const Rate = ({ s, tag = null }) => (s && s.n
-  ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{tag ? <span className="dim" style={{ fontSize: 12 }}>{tag}</span> : null}<span className="num mid">{s.hits}/{s.n}</span><HBar value={s.pct} width={34} /><span className="num" style={{ minWidth: 34, textAlign: "right" }}>{fPct(s.pct, 0)}</span></span>
+  ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{tag ? <span className="dim" style={{ fontSize: 12 }}>{tag}</span> : null}<span className="num mid">{s.hits}/{s.n}</span><span className="rate-bar"><HBar value={s.pct} width={34} /></span><span className="num" style={{ minWidth: 34, textAlign: "right" }}>{fPct(s.pct, 0)}</span></span>
   : <span className="dim">{tag ? `${tag}: ` : ""}no games</span>);
 
 /* One trend as a table row: the pick, then its hit rate in three splits. */
-export function TrendRow({ c, entry, sportId, cfg, tracked, onTrack, onUntrack = null, onPlayer = null }) {
+export function TrendRow({ c, entry, sportId, cfg, tracked, onTrack, onUntrack = null, onPlayer = null, onLab = null, target = 0.8 }) {
   const yn = !!(cfg.isYesNoType && cfg.isYesNoType(c.type));
   const pick = yn ? (c.side === "over" ? "Yes" : "No") : `${c.side === "over" ? "Over" : "Under"} ${c.line}`;
+  const open = onLab ? () => onLab(c) : onPlayer ? () => onPlayer(c) : null;
+  const at = c.atTarget == null ? null : yn ? (c.side === "over" ? "Yes" : "No") : `${c.side === "over" ? "o" : "u"}${Number(Number(c.atTarget).toFixed(1))}`;
   return (
     <tr>
-      <td>{onPlayer ? <button type="button" className="name trunc" style={{ maxWidth: 150 }} onClick={() => onPlayer(c)}>{c.name}</button> : <span className="name">{c.name}</span>}<div className="show-s sub"><b>{pick}</b> {c.type}</div></td>
+      <td>{open ? <button type="button" className="name trunc linkbtn" style={{ maxWidth: 150 }} title="Open his ladder in the Trend Lab" onClick={open}>{c.name}</button> : <span className="name">{c.name}</span>}<div className="show-s sub"><b>{pick}</b> {c.type}</div></td>
       <td className="hide-s"><GameTag sport={sportId} game={c.game} /></td>
-      <td className="pick hide-s"><b>{pick}</b> <span className="mid">{c.type}</span>{c.sourced !== "book" ? <> <Badge title="No book line pulled yet. This line is set from the player's own recent results.">No book line</Badge></> : null}</td>
+      <td className="pick hide-s">{open ? <button type="button" className="linkbtn" title="Open this ladder in the Trend Lab" onClick={open}><b>{pick}</b> <span className="mid">{c.type}</span></button> : <><b>{pick}</b> <span className="mid">{c.type}</span></>}{c.sourced !== "book" ? <> <Badge title="No book line pulled yet. This line is set from the player's own recent results.">No book line</Badge></> : null}</td>
       <td className="r num hide-s hide-m">{c.odds != null ? fOdds(c.odds) : "–"}</td>
       <td className="r"><Rate s={c.recentForm} /></td>
-      <td className="r hide-s"><Rate s={c.vsOpp} tag={c.opp || null} /></td>
-      <td className="r hide-s"><Rate s={c.homeAway} tag={c.isHome ? "Home" : "Away"} /></td>
-      <td className="r num hide-s hide-m">{entry ? fPct(entry.modelP) : "–"}</td>
-      <td className={cx("r num", entry ? tone(entry.ev) : "dim")} style={{ fontWeight: 620 }}>{entry ? fSigned(entry.ev) : "–"}</td>
+      <td className="r num" title={at ? `The toughest line he cleared at least ${Math.round(target * 100)}% of the time over the same games${c.cushion != null && !yn ? ` (${c.cushion >= 0 ? "+" : ""}${Number(c.cushion.toFixed(1))} vs this line)` : ""}` : `No line cleared ${Math.round(target * 100)}% of the time`}>{at ? <><b>{at}</b>{c.cushion != null && !yn ? <span className={cx("lab-cush", c.cushion > 0 ? "pos" : c.cushion < 0 ? "neg" : "mid")}>{c.cushion > 0 ? "+" : ""}{Number(c.cushion.toFixed(1))}</span> : null}</> : <span className="dim">–</span>}</td>
+      <td className="r hide-s hide-t"><Rate s={c.vsOpp} tag={c.opp || null} /></td>
+      <td className="r hide-s hide-m"><Rate s={c.homeAway} tag={c.isHome ? "Home" : "Away"} /></td>
+      <td className="r num hide-s hide-m hide-l">{entry ? fPct(entry.modelP) : "–"}</td>
+      <td className={cx("r num hide-s", entry ? tone(entry.ev) : "dim")} style={{ fontWeight: 620 }}>{entry ? fSigned(entry.ev) : "–"}</td>
       <td className="r">{entry ? <TrackBtn compact tracked={tracked} onTrack={() => onTrack(entry)} onUntrack={onUntrack ? () => onUntrack(entry) : null} /> : null}</td>
     </tr>
   );
