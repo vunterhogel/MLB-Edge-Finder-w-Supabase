@@ -8,6 +8,7 @@ import { gradeBet, pct } from "../../core/math";
 import { normName } from "../../core/odds";
 import { createStorage } from "../../core/storage";
 import { marginOf } from "../../core/lab/engine";
+import { loadNhlDvp } from "./dvp";
 import { logSections } from "../../core/playerLog";
 
 const storage = createStorage("nhlef", MODEL_VERSION, {});
@@ -281,6 +282,7 @@ const NHL = {
   storage, policy,
   api: { fetchSchedule, fetchOddsEvents, fetchEventOdds, matchEvent, oddsDebug, parseEventOdds, parseGameOdds, matchCurrentOdds, buildGameLineEntries, fetchGameResult, searchPlayers, fetchPlayerAnalysisProfile, findPlayerInSlate, buildTrendCard },
   model: { projectProp },
+  dvp: loadNhlDvp,
   lab: { value: trendValueForGame, meta: labMeta, timeLabel: "ice-time minutes" },
   loadGameDetail, buildPropEntries, analysisCtx, trendSubjects,
   propsForKind: (kind) => (kind === "goalie" ? GOALIE_PROPS : SKATER_PROPS),

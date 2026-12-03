@@ -16,10 +16,10 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from "../../core/odds";
 
 const PROXY = `${SUPABASE_URL}/functions/v1/nfl-stats-proxy`;
 const NFLVERSE = "https://github.com/nflverse/nflverse-data/releases/download";
-const CACHE_KEY = "nfief_matchupdata_v1";
+const CACHE_KEY = "nfief_matchupdata_v2"; // v2: quarterback rushing (Trend Lab defense vs position)
 const CACHE_TTL_MS = 6 * 3600 * 1000;
 // ESPN abbreviations -> nflverse abbreviations (every other team matches)
-const ESPN_TO_NFLVERSE = { LAR: "LA", WSH: "WAS" };
+export const ESPN_TO_NFLVERSE = { LAR: "LA", WSH: "WAS" };
 
 async function fetchCsv(path) {
   const url = `${PROXY}?url=${encodeURIComponent(`${NFLVERSE}/${path}`)}`;
@@ -64,6 +64,8 @@ function buildRows(teamCsv, playerCsv) {
   }
   for (const r of parseCsv(playerCsv)) {
     const pos = r.position === "FB" ? "RB" : r.position;
+    // Trend Lab defense vs position (2026-12-03): quarterback rushing too; the model doesn't read these keys
+    if (pos === "QB") { const s = rowFor(r).s; add(s, "qbRushYards", num(r.rushing_yards)); add(s, "qbCarries", num(r.carries)); continue; }
     if (pos !== "RB" && pos !== "WR" && pos !== "TE") continue;
     const s = rowFor(r).s;
     const g = pos.toLowerCase();

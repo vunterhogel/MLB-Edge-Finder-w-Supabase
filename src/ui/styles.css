@@ -297,6 +297,15 @@ button.name:hover { color: var(--accent); text-decoration: underline; text-under
 .lab-rate > span { display: block; height: 100%; background: var(--accent); }
 .clickrow { cursor: pointer; }
 .lab-cush { font-size: 12px; margin-left: 6px; }
+/* defense vs position tiers: green = soft (allows a lot), red = tough */
+.opp-soft { color: var(--pos); font-weight: 650; } .opp-weak { color: color-mix(in srgb, var(--pos) 70%, var(--ink-2)); }
+.opp-tough { color: var(--neg); font-weight: 650; } .opp-solid { color: color-mix(in srgb, var(--neg) 70%, var(--ink-2)); } .opp-mid { color: var(--ink-2); }
+.lab-matchup { font-size: 13px; margin-top: 2px; }
+.dvp-cell { white-space: nowrap; }
+.dvp-cell.t-soft { background: color-mix(in srgb, var(--pos) 24%, transparent); } .dvp-cell.t-weak { background: color-mix(in srgb, var(--pos) 11%, transparent); }
+.dvp-cell.t-tough { background: color-mix(in srgb, var(--neg) 24%, transparent); } .dvp-cell.t-solid { background: color-mix(in srgb, var(--neg) 11%, transparent); }
+.dvp-rank { display: inline-block; min-width: 30px; margin-left: 6px; font-size: 11px; color: var(--ink-3); text-align: left; }
+.dvp-league > td { background: var(--raise); font-weight: 600; }
 .rate-bar { display: inline-flex; }
 @media (max-width: 1560px) { .tbl .hide-l, .rate-bar { display: none; } }
 .tbl .linkbtn { color: inherit; font: inherit; text-align: left; cursor: pointer; }

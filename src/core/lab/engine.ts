@@ -23,8 +23,11 @@ export interface LabFilter {
   rest: "all" | "b2b" | "1" | "2+"; // days off before the game: back-to-back = 0 days off
   margin: "all" | "close" | "blowout"; marginPts: number;
   post: boolean;                 // include playoff games
+  oppTier?: "all" | "soft5" | "soft10" | "tough10" | "tough5"; // only games against defenses in this tier (core/lab/dvp.ts)
 }
-export const DEFAULT_FILTER: LabFilter = { window: "l10", from: null, to: null, venue: "all", opp: null, minMin: null, rest: "all", margin: "all", marginPts: 10, post: true };
+export const DEFAULT_FILTER: LabFilter = { window: "l10", from: null, to: null, venue: "all", opp: null, minMin: null, rest: "all", margin: "all", marginPts: 10, post: true, oppTier: "all" };
+/** for the defense filter: is a game's opponent in the chosen tier? (rank lookups live in dvp.ts) */
+export type OppCheck = (opp: string | null) => boolean;
 export const SHRINK_K = 6;       // games of his longer history mixed into a sample's rate
 const Z80 = 1.2816;
 
@@ -45,8 +48,9 @@ export function labGames(cur: unknown[], prior: unknown[], value: (row: any, mar
 }
 
 /** the games the sample uses: every filter first, then the window (so "last 10 home games" means 10 home games) */
-export function filterGames(games: LabGame[], f: LabFilter): LabGame[] {
+export function filterGames(games: LabGame[], f: LabFilter, oppOk: OppCheck | null = null): LabGame[] {
   let out = games.filter((g) => g.value != null);
+  if (f.oppTier && f.oppTier !== "all" && oppOk) out = out.filter((g) => oppOk(g.opp));
   if (!f.post) out = out.filter((g) => !g.post);
   if (f.venue !== "all") out = out.filter((g) => g.home === (f.venue === "home"));
   if (f.opp) out = out.filter((g) => g.opp === f.opp);
@@ -147,6 +151,7 @@ export function describeFilter(f: LabFilter, timeLabel = "minutes"): string {
   if (f.minMin != null) parts.push(`${f.minMin}+ ${timeLabel}`);
   if (f.rest !== "all") parts.push(f.rest === "b2b" ? "back-to-backs" : f.rest === "1" ? "1 day off" : "2+ days off");
   if (f.margin !== "all") parts.push(f.margin === "close" ? `margin ${f.marginPts} or less` : `margin over ${f.marginPts}`);
+  if (f.oppTier && f.oppTier !== "all") parts.push({ soft5: "vs the 5 softest defenses", soft10: "vs the 10 softest defenses", tough10: "vs the 10 toughest defenses", tough5: "vs the 5 toughest defenses" }[f.oppTier] + " at his position");
   if (!f.post) parts.push("regular season");
   return parts.join(", ");
 }

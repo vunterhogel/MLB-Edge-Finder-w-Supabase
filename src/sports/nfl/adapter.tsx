@@ -8,6 +8,7 @@ import { CALIB_KEEP, MODEL_VERSION, ONE_SIDED_GAMMA, SHADOW_KEEP, SHADOW_KEEP_DE
 import { analysisCtx, featuredFromRosterAndDepth, playerCtx, posKey, propsForKind, propsForPos, rosterSpot } from "./context";
 import { createStorage } from "../../core/storage";
 import { marginOf } from "../../core/lab/engine";
+import { loadNflDvp } from "./dvp";
 import { clamp, gradeBet } from "../../core/math";
 import { logSections } from "../../core/playerLog";
 import { injuryChip } from "../../core/slate";
@@ -354,6 +355,7 @@ const NFL = {
     buildTrendCard: (p, _pid, type, games, g, isHome, entries, n) => buildTrendCard(p, posKey(p.pos), type, games ? { games } : null, g, isHome, entries, n),
   },
   model: { projectProp },
+  dvp: loadNflDvp,
   lab: { value: trendValueForGame, meta: labMeta, timeLabel: "" },
   loadGameDetail, buildPropEntries, analysisCtx, trendSubjects, augmentResults,
   propsForKind,

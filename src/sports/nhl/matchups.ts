@@ -10,27 +10,36 @@ import { cacheGet, cacheSet, fetchViaProxy, readParquet } from "../../core/dataP
 
 const URL = (season) => `https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_player_boxscores/player_box_${season}.parquet`;
 // ESPN abbreviations that differ from NHL's own
-const ESPN_TO_NHL = { LA: "LAK", NJ: "NJD", SJ: "SJS", TB: "TBL", UTAH: "UTA" };
+export const ESPN_TO_NHL = { LA: "LAK", NJ: "NJD", SJ: "SJS", TB: "TBL", UTAH: "UTA" };
 const K = 10; // games of league-average mixed into a defense's per-game allowed rate
 
-// one row per team per regular-season game: what that team's forwards / defensemen produced
+// one row per team per regular-season game: what that team's forwards / defensemen produced.
+// 2026-12-03 (Trend Lab defense vs position): also assists and the exact position (C / L / R / D) in r.x;
+// the model only reads r.sog and r.g. Assists are read when the file has them (older files may not).
 async function loadSeason(season) {
   const buf = await fetchViaProxy(URL(season), "buffer");
-  const rows = await readParquet(buf, ["game_id", "game_date", "home_away", "team_abbrev", "position", "shots_on_goal", "goals"]);
+  const base = ["game_id", "game_date", "home_away", "team_abbrev", "position", "shots_on_goal", "goals"];
+  let rows;
+  try { rows = await readParquet(buf, [...base, "assists"]); } catch { rows = await readParquet(buf, base); }
+  const hasA = rows.some((r) => r.assists != null);
   const games = new Map();
   for (const r of rows) {
     if (String(r.game_id).slice(4, 6) !== "02" || !r.position) continue; // regular season skaters only
     const g = games.get(r.game_id) || { d: String(r.game_date).slice(0, 10), home: null, away: null };
     games.set(r.game_id, g);
-    const side = (g[r.home_away] = g[r.home_away] || { t: r.team_abbrev, sog: { F: 0, D: 0 }, g: { F: 0, D: 0 } });
+    const side = (g[r.home_away] = g[r.home_away] || { t: r.team_abbrev, sog: { F: 0, D: 0 }, g: { F: 0, D: 0 }, x: {} });
     const p = r.position === "D" ? "D" : "F";
     side.sog[p] += r.shots_on_goal || 0; side.g[p] += r.goals || 0;
+    if (r.position === "G") continue;
+    const X = String(r.position).toUpperCase();
+    const e = (side.x[X] = side.x[X] || (hasA ? { sog: 0, g: 0, a: 0 } : { sog: 0, g: 0 }));
+    e.sog += r.shots_on_goal || 0; e.g += r.goals || 0; if (hasA) e.a += r.assists || 0;
   }
   const out = [];
   for (const g of games.values()) {
     if (!g.home || !g.away) continue;
-    out.push({ d: g.d, t: g.home.t, o: g.away.t, sog: g.home.sog, g: g.home.g });
-    out.push({ d: g.d, t: g.away.t, o: g.home.t, sog: g.away.sog, g: g.away.g });
+    out.push({ d: g.d, t: g.home.t, o: g.away.t, sog: g.home.sog, g: g.home.g, x: g.home.x });
+    out.push({ d: g.d, t: g.away.t, o: g.home.t, sog: g.away.sog, g: g.away.g, x: g.away.x });
   }
   return out;
 }
@@ -39,7 +48,8 @@ const loaded = new Map();
 export function loadNhlMatchupData(season) {
   if (!season) return Promise.resolve(null);
   if (!loaded.has(season)) {
-    const key = `nhlef_matchups_${season}_v1`;
+    const key = `nhlef_matchups_${season}_v2`; // v2: exact positions and assists (Trend Lab)
+    try { localStorage.removeItem(`nhlef_matchups_${season}_v1`); } catch { /* storage unavailable */ }
     const p = (async () => {
       const c = cacheGet(key, 6 * 3600 * 1000);
       if (c) return c;

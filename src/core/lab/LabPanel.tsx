@@ -5,6 +5,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Plus, RotateCcw, SlidersHorizontal, UserRound, X } from "lucide-react";
 import { Badge, Btn, Field, GameTag, Pop, Seg, Select, Switch, TextIn, cx, fOdds, fPct, fSigned, readLS, tone, writeLS } from "../../ui/kit";
+import { OPP_TIERS } from "./dvp";
 import { DEFAULT_FILTER, clears, describeFilter, fairAmerican, filterGames, labGames, ladder, ladderLines, lineAtTarget, parseOdds, priceCheck } from "./engine";
 import type { LabFilter, Side } from "./engine";
 
@@ -21,7 +22,7 @@ function prunePrices(all: Record<string, string>, today: string) {
   return out;
 }
 
-export interface LabSubject { name: string; pid: string; game: string; gamePk: string; opp: string | null; isHome: boolean; props: string[]; cur: unknown[]; prior: unknown[] }
+export interface LabSubject { name: string; pid: string; pos?: string | null; game: string; gamePk: string; opp: string | null; isHome: boolean; props: string[]; cur: unknown[]; prior: unknown[] }
 interface Props {
   sportId: string; date: string;
   lab: { value: (row: any, market: string) => number | null; meta: (row: any) => any; timeLabel: string };
@@ -33,9 +34,11 @@ interface Props {
   onUntrack: (entry: any) => void;
   onProfile: (() => void) | null;
   onClose: () => void;
+  // where tonight's opponent ranks against his position for a market (core/lab/dvp.ts via SportApp), or null
+  defense?: (market: string) => { n: number; most: number | null; cell: any; text: string; posLabel: string; statLabel: string; inTier: (team: string | null, tier: any) => boolean } | null;
 }
 
-export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, trackedKeys, onTrack, onUntrack, onProfile, onClose }: Props) {
+export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, trackedKeys, onTrack, onUntrack, onProfile, onClose, defense }: Props) {
   const [market, setMarket] = useState(init.market);
   const [side, setSide] = useState<Side>(init.side);
   const [line, setLine] = useState<number | null>(init.line);
@@ -51,9 +54,11 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".pop")) onClose(); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [onClose]);
 
   const yn = yesNo(market);
-  const filter = { ...f, opp: vsOpp ? subject.opp : null };
+  const def = defense ? defense(market) : null;
+  const filter = { ...f, opp: vsOpp ? subject.opp : null, oppTier: def ? f.oppTier : "all" };
   const games = useMemo(() => labGames(subject.cur, subject.prior, lab.value, market, lab.meta), [subject, market, lab]);
-  const sample = useMemo(() => filterGames(games, filter), [games, f, vsOpp]); // eslint-disable-line react-hooks/exhaustive-deps
+  const oppOk = def ? (team: string | null) => def.inTier(team, f.oppTier || "all") : null;
+  const sample = useMemo(() => filterGames(games, filter, oppOk), [games, f, vsOpp, def]); // eslint-disable-line react-hooks/exhaustive-deps
   const values = sample.map((g) => g.value as number);
   const base = games.filter((g) => g.value != null).map((g) => g.value as number);
   // the Board's lines for this market: line -> { over, under } plays
@@ -96,6 +101,7 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
   const sideWord = (s: Side) => (yn ? (s === "over" ? "Yes" : "No") : s === "over" ? "Over" : "Under");
   const desc = describeFilter(filter, lab.timeLabel || "minutes");
   const moreCount = [f.minMin != null, f.rest !== "all", f.margin !== "all", !f.post, f.window === "dates"].filter(Boolean).length;
+  const tierOn = !!(f.oppTier && f.oppTier !== "all");
   const priorMissing = !subject.prior || !subject.prior.length;
 
   function priceFor(l: number): { text: string; odds: number | null; fromBoard: any } {
@@ -124,6 +130,7 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="row" style={{ gap: 8 }}><span className="h2 trunc">{subject.name}</span><GameTag sport={sportId} game={subject.game} /></div>
             <div className="note">{subject.isHome ? "Home" : "Away"}{subject.opp ? ` vs ${subject.opp}` : ""}. {games.length} games loaded{priorMissing ? " (this season)" : " (this season and last)"}.</div>
+            {def && def.text ? <div className={cx("lab-matchup", def.cell && def.cell.tier ? `opp-${def.cell.tier}` : "")}>Matchup: {def.text}.</div> : null}
           </div>
           {onProfile ? <Btn sm kind="ghost" onClick={onProfile} title="Open his player page"><UserRound /><span className="hide-s">Player page</span></Btn> : null}
           <Btn sm icon kind="ghost" aria-label="Close" onClick={onClose}><X /></Btn>
@@ -139,6 +146,7 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
             <Seg label="Games" value={f.window === "dates" ? "dates" : f.window} onChange={(v) => setFilter({ window: v })} options={[["l5", "L5"], ["l10", "L10"], ["l20", "L20"], ["cur", "Season"], ["prior", "Last season"], ["all", "Both"], ...(f.window === "dates" ? [["dates", "Dates"]] : [])]} />
             <Seg label="Venue" value={f.venue} onChange={(v) => setFilter({ venue: v })} options={[["all", "All"], ["home", "Home"], ["away", "Away"]]} />
             {subject.opp ? <Switch on={vsOpp} onChange={setVsOpp} title={`Only games against ${subject.opp}`}>vs {subject.opp}</Switch> : null}
+            {def ? <Select label="Opponent defense" value={f.oppTier || "all"} onChange={(v) => setFilter({ oppTier: v })} options={OPP_TIERS.map(([k, l]) => [k, k === "all" ? "Any defense" : `vs ${l.toLowerCase()} D`])} /> : null}
             <Pop width={320} button={(o, t) => <Btn sm on={o || moreCount > 0} onClick={t}><SlidersHorizontal />More{moreCount ? ` (${moreCount})` : ""}</Btn>}>
               {lab.timeLabel ? <Field label={`At least (${lab.timeLabel})`}><TextIn value={f.minMin == null ? "" : String(f.minMin)} placeholder="any" onChange={(v) => setFilter({ minMin: v === "" || isNaN(Number(v)) ? null : Number(v) })} /></Field> : null}
               <label className="frow" style={{ gridTemplateColumns: "1fr 150px" }}><span>Rest before the game</span><Select sm label="Rest" value={f.rest} onChange={(v) => setFilter({ rest: v })} options={[["all", "Any"], ["b2b", "Back-to-back"], ["1", "1 day off"], ["2+", "2+ days off"]]} /></label>
@@ -152,7 +160,7 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
               <Btn sm kind="ghost" onClick={() => { setFilter({ ...DEFAULT_FILTER }); setVsOpp(false); }}><RotateCcw />Reset filters</Btn>
             </Pop>
           </div>
-          <div className="note">{values.length ? `${values.length} game${values.length === 1 ? "" : "s"}: ${desc}.` : `No games match: ${desc}.`}{(f.window === "prior" || f.window === "all") && priorMissing ? " Last season isn't loaded for this player (it's only fetched when this season's sample is short)." : ""}</div>
+          <div className="note">{values.length ? `${values.length} game${values.length === 1 ? "" : "s"}: ${desc}.` : `No games match: ${desc}.`}{(f.window === "prior" || f.window === "all") && priorMissing ? " Last season isn't loaded for this player (it's only fetched when this season's sample is short)." : ""}{tierOn && def ? ` Defense tiers use each team's ${def.statLabel.toLowerCase()} allowed to ${def.posLabel} this season.` : ""}{tierOn && !def ? " No defense numbers for this market, so the defense filter is off." : ""}</div>
 
           <div className="stats lab-stats">
             <div className="stat"><div className="k">Average</div><div className="v num">{f1(avg)}</div><div className="s num">median {f1(median(values))}</div></div>

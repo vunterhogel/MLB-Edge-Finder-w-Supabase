@@ -10,6 +10,8 @@ import { Chip, GameDetail } from "./slate";
 import { PlayerAnalysis, PlayerAnalysisIntro } from "./analysis";
 import { ModelPage } from "./model";
 import { LabPanel, readTarget } from "./lab/LabPanel";
+import { DvpView, seasonTable } from "./lab/DvpView";
+import { describeCell, inTier } from "./lab/dvp";
 import { DEFAULT_FILTER, filterGames, labGames, ladder, ladderLines, lineAtTarget } from "./lab/engine";
 import { getBets, setBets, useBets } from "./betStore";
 import { linePatchesFromOdds } from "./bets";
@@ -125,7 +127,14 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   const [trendSort, setTrendSort] = useState({ k: "recentForm", d: -1 });
   const [trendBulkLoading, setTrendBulkLoading] = useState(null);
   const [labOpen, setLabOpen] = useState(null); // { pk, pid, market, side, line }: the Trend Lab drawer
-  const [labTarget, setLabTarget] = useState(readTarget); // target hit rate for the "Clears X%+" column // null | { done, total } while a bulk "load trends" pass is running
+  const [labTarget, setLabTarget] = useState(readTarget); // target hit rate for the "Clears X%+" column
+  // Trend Lab step 2: defense vs position. Built from the season files the model already loads (no credits).
+  const [trendsView, setTrendsViewState] = useState(() => readLS(`ef_trends_view_v1_${sport.id}`, "players"));
+  const setTrendsView = (v) => { setTrendsViewState(v); writeLS(`ef_trends_view_v1_${sport.id}`, v); };
+  const [dvpSrc, setDvpSrc] = useState(null); // { date, src }
+  const [dvpLoading, setDvpLoading] = useState(false);
+  const [dvpMode, setDvpModeState] = useState(() => readLS(`ef_dvp_mode_v1_${sport.id}`, "exact"));
+  const setDvpMode = (m) => { setDvpModeState(m); writeLS(`ef_dvp_mode_v1_${sport.id}`, m); }; // null | { done, total } while a bulk "load trends" pass is running
   const [analysisQuery, setAnalysisQuery] = useState("");
   const [analysisSearching, setAnalysisSearching] = useState(false);
   const [analysisResults, setAnalysisResults] = useState([]);
@@ -569,6 +578,34 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     }
     return { players, withCurGames, withAnyGames, propAttempts, cardsBuilt };
   }, [games, detail, boardEntries, trendRecentN]);
+  useEffect(() => {
+    if (tab !== "trends" || !sport.dvp || !date || (dvpSrc && dvpSrc.date === date) || dvpLoading) return;
+    let live = true; setDvpLoading(true);
+    Promise.resolve(sport.dvp(date)).catch(() => null).then((src) => { if (live) { setDvpSrc({ date, src }); setDvpLoading(false); } });
+    return () => { live = false; setDvpLoading(false); };
+  }, [tab, date, sport]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dvp = dvpSrc && dvpSrc.src ? dvpSrc.src : null;
+  const dvpSeason = useMemo(() => seasonTable(dvp, dvpMode), [dvp, dvpMode]);
+  // where tonight's opponent ranks against a player's position for one market: { most, n, cell, text } or null
+  const defenseFor = useCallback((opp, pos, market) => {
+    if (!dvp || !dvpSeason || !opp) return null;
+    const posKey = dvp.playerPos(pos, dvpSeason.mode.key) || (dvpSeason.mode.key !== "group" ? dvp.playerPos(pos, "group") : null);
+    const stat = dvp.marketStat(market);
+    if (!posKey || !stat) return null;
+    // a position the exact view doesn't have (a player listed only as G) reads from the G / F / C table
+    const T = dvpSeason.mode.positions.some((p) => p.key === posKey) ? dvpSeason : seasonTable(dvp, "group");
+    if (!T || !T.mode.positions.some((p) => p.key === posKey)) return null;
+    const st = dvp.stats.find((x) => x.key === stat), P = T.mode.positions.find((p) => p.key === posKey);
+    const rankedN = T.table.teams.filter((t) => T.table.cells[t] && T.table.cells[t][posKey] && T.table.cells[t][posKey][stat] && T.table.cells[t][posKey][stat].perGame != null).length;
+    const cellOf = (team) => (T.table.cells[team] && T.table.cells[team][posKey] && T.table.cells[team][posKey][stat]) || null;
+    const c = cellOf(opp);
+    return {
+      n: rankedN, cell: c, most: c && c.rank != null ? rankedN - c.rank + 1 : null, posLabel: P.label.toLowerCase(), statLabel: st.label,
+      text: c ? `${opp} ${describeCell(c, rankedN, st.label, P.label.toLowerCase(), st.side === "offense")}` : "",
+      rankOf: (team) => { const x = cellOf(team); return x ? x.rank : null; },
+      inTier: (team, tier) => { const x = cellOf(team); return inTier(x ? x.rank : null, rankedN, tier); },
+    };
+  }, [dvp, dvpSeason]);
   const trendCards = useMemo(() => {
     const out = [];
     for (const g of games) {
@@ -580,6 +617,10 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
         for (const type of t.props) {
           const card = buildTrendCard(t.player, t.pid, type, merged, g, t.isHome, bEntriesForGame, trendRecentN);
           if (!card) continue;
+          card.pos = t.player && t.player.pos;
+          const df = defenseFor(card.opp, card.pos, type);
+          card.oppMost = df && df.most != null ? df.most : null; card.oppN = df ? df.n : null; card.oppTier = df && df.cell ? df.cell.tier : null; card.oppText = df ? df.text : "";
+          card.oppSoft = card.oppMost != null ? -card.oppMost : null; // sorts softest first
           // Trend Lab: the toughest line he clears at the target rate over the same last-N games
           if (sport.lab) {
             const lg = labGames((d.gamelogs && d.gamelogs[t.pid]) || [], (d.priorGamelogs && d.priorGamelogs[t.pid]) || [], sport.lab.value, type, sport.lab.meta);
@@ -595,7 +636,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       }
     }
     return out;
-  }, [games, detail, boardEntries, trendRecentN, labTarget]);
+  }, [games, detail, boardEntries, trendRecentN, labTarget, defenseFor]);
   // the Trend Lab drawer's player: his game rows (this season and, when loaded, last), his markets and the opponent
   const labSubject = useMemo(() => {
     if (!labOpen || !sport.lab) return null;
@@ -603,7 +644,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     if (!g || !d || !d.ready) return null;
     const t = sport.trendSubjects(g, d).find((x) => String(x.pid) === labOpen.pid);
     if (!t) return null;
-    return { name: t.player.name, pid: String(t.pid), game: `${g.away}@${g.home}`, gamePk: String(g.pk), opp: t.isHome ? g.away : g.home, isHome: t.isHome, props: t.props,
+    return { name: t.player.name, pid: String(t.pid), pos: t.player.pos || null, game: `${g.away}@${g.home}`, gamePk: String(g.pk), opp: t.isHome ? g.away : g.home, isHome: t.isHome, props: t.props,
       cur: (d.gamelogs && d.gamelogs[t.pid]) || [], prior: (d.priorGamelogs && d.priorGamelogs[t.pid]) || [] };
   }, [labOpen, games, detail, sport]);
   const labEntries = useMemo(() => (labSubject ? boardEntries.filter((e) => String(e.playerId) === labSubject.pid && String(e.gamePk) === labSubject.gamePk) : []), [labSubject, boardEntries]);
@@ -958,6 +999,8 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       {/* ---------------- TRENDS ---------------- */}
       {tab === "trends" && (
         <div className="screen">
+          {sport.dvp ? <div className="bar tight"><Seg label="Trends view" value={trendsView} onChange={setTrendsView} options={[["players", "Player trends"], ["defense", "Defense vs position"]]} /></div> : null}
+          {trendsView === "defense" && sport.dvp ? <DvpView src={dvp} loading={dvpLoading || !dvpSrc} modeKey={dvpSeason ? dvpSeason.mode.key : dvpMode} onMode={setDvpMode} todayTeams={Object.fromEntries(games.flatMap((g) => [[g.home, `vs ${g.away}`], [g.away, `at ${g.home}`]]))} /> : <>
           <div className="bar">
             <SearchField value={trendSearch} onChange={setTrendSearch} placeholder="Search player or team" />
             <Select label="Market" value={trendCatFilter} onChange={setTrendCatFilter} options={[["all", "All markets"], ...TREND_PROPS.map((t) => [t, t])]} />
@@ -997,7 +1040,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
                   <thead><tr>
                     <Th k="name" sort={trendSort} onSort={setTrendSort}>Player</Th><Th k="game" sort={trendSort} onSort={setTrendSort} className="hide-s">Game</Th><Th k="type" sort={trendSort} onSort={setTrendSort} className="hide-s">Pick</Th>
                     <Th k="odds" sort={trendSort} onSort={setTrendSort} r className="hide-s hide-m">Odds</Th><Th k="recentForm" sort={trendSort} onSort={setTrendSort} r>Last {trendRecentN}</Th><Th k="cushion" sort={trendSort} onSort={setTrendSort} r title={`The toughest line he cleared at least ${Math.round(labTarget * 100)}% of the time over the same games, and how far it sits from this line (sort by that gap)`}>Clears {Math.round(labTarget * 100)}%</Th>
-                    <Th k="vsOpp" sort={trendSort} onSort={setTrendSort} r className="hide-s hide-t" title="His record against this opponent">Vs opponent</Th><Th k="homeAway" sort={trendSort} onSort={setTrendSort} r className="hide-s hide-m" title="His record in the same home or away spot as this game">Home or away</Th>
+                    <Th k="oppSoft" sort={trendSort} onSort={setTrendSort} r className="hide-s" title="Where tonight's opponent ranks in what it allows to his position for this market: 1st = allows the most (softest). Green is soft, red is tough.">Opp D</Th><Th k="vsOpp" sort={trendSort} onSort={setTrendSort} r className="hide-s hide-t" title="His record against this opponent">Vs opponent</Th><Th k="homeAway" sort={trendSort} onSort={setTrendSort} r className="hide-s hide-m" title="His record in the same home or away spot as this game">Home or away</Th>
                     <Th k="modelP" sort={trendSort} onSort={setTrendSort} r className="hide-s hide-m hide-l">Model</Th><Th k="ev" sort={trendSort} onSort={setTrendSort} r className="hide-s">EV</Th><th style={{ width: 52 }} />
                   </tr></thead>
                   <tbody>{filteredTrends.slice(0, 400).map((c) => { const entry = c.boardEntryId ? entryById.get(c.boardEntryId) : null; return <TrendRow key={c.id} c={c} entry={entry} sportId={sport.id} cfg={rowCfg} tracked={entry ? trackedKeys.has(entry.id) : false} onTrack={onTrack} onUntrack={onUntrack} onPlayer={onPlayer} onLab={onLab} target={labTarget} />; })}</tbody>
@@ -1005,8 +1048,10 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
               )}
             {filteredTrends.length > 400 ? <div className="note" style={{ padding: 14, textAlign: "center" }}>Showing the first 400 of {filteredTrends.length.toLocaleString()}. Narrow the filters to see the rest.</div> : null}
           </div>
+          </>}
           {labSubject ? <LabPanel key={`${labSubject.gamePk}-${labSubject.pid}`} sportId={sport.id} date={date} lab={sport.lab} yesNo={(t) => !!(isYesNoType && isYesNoType(t))} subject={labSubject}
             init={{ market: labOpen.market, side: labOpen.side, line: labOpen.line }} entries={labEntries} trackedKeys={trackedKeys}
+            defense={(m) => defenseFor(labSubject.opp, labSubject.pos, m)}
             onTrack={trackLab} onUntrack={untrackBet} onProfile={() => { const n = labSubject.name, id = labSubject.pid; setLabOpen(null); goToAnalysis({ id, name: n }); }} onClose={() => setLabOpen(null)} /> : null}
         </div>
       )}

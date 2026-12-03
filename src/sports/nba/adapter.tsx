@@ -10,6 +10,7 @@ import { jget, espnWeb } from "../../core/espn";
 import { normName } from "../../core/odds";
 import { createStorage } from "../../core/storage";
 import { marginOf } from "../../core/lab/engine";
+import { loadNbaDvp } from "./dvp";
 import { logSections } from "../../core/playerLog";
 import { injuryChip } from "../../core/slate";
 
@@ -388,6 +389,7 @@ const NBA = {
     buildTrendCard: (p, pid, type, games, g, isHome, entries, n) => buildTrendCard({ ...p, id: pid }, type, { games }, g, isHome, entries, n),
   },
   model: { projectProp: projectPlayer },
+  dvp: loadNbaDvp,
   lab: { value: trendValueForGame, meta: labMeta, timeLabel: "minutes" },
   loadGameDetail, buildPropEntries, analysisCtx, trendSubjects,
   propsForKind: () => ALL_PLAYER_PROPS,

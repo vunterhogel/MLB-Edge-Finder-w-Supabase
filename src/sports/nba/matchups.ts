@@ -56,12 +56,18 @@ export function buildSeasonData(teams, players) {
     if (x.season_type !== 2 || x.did_not_play || !(x.minutes > 0)) continue;
     const r = rows.get(`${x.game_id}:${x.team_id}`); const P = posOf(x.athlete_position_abbreviation);
     if (!r || !P) continue;
+    // Trend Lab defense-vs-position (2026-12-03): the same production by the exact position ESPN lists
+    // (PG / SG / SF / PF / C, or just G / F), with minutes; the model only reads r.s
+    const X = String(x.athlete_position_abbreviation || "").toUpperCase();
+    const fx = ((r.f = r.f || {})[X] = r.f[X] || { n: 0, min: 0, pts: 0, reb: 0, ast: 0, fg3m: 0, stl: 0, blk: 0, tov: 0 });
+    fx.n += 1; fx.min += x.minutes; fx.pts += x.points || 0; fx.reb += x.rebounds || 0; fx.ast += x.assists || 0;
+    fx.fg3m += x.three_point_field_goals_made || 0; fx.stl += x.steals || 0; fx.blk += x.blocks || 0; fx.tov += x.turnovers || 0;
     const s = r.s[P];
     s.fp += (x.minutes * r.gp) / 48; // possessions of floor time
     s.pts += x.points || 0; s.reb += x.rebounds || 0; s.ast += x.assists || 0; s.fg3m += x.three_point_field_goals_made || 0;
     s.stl += x.steals || 0; s.blk += x.blocks || 0; s.tov += x.turnovers || 0;
   }
-  return { rows: [...rows.values()].map((r) => { for (const P of POS) for (const k in r.s[P]) r.s[P][k] = +r.s[P][k].toFixed(1); return r; }), roles: buildRoles(players), miss: buildMissing(players) };
+  return { rows: [...rows.values()].map((r) => { for (const P of POS) for (const k in r.s[P]) r.s[P][k] = +r.s[P][k].toFixed(1); for (const X in r.f || {}) r.f[X].min = Math.round(r.f[X].min); return r; }), roles: buildRoles(players), miss: buildMissing(players) };
 }
 
 /* v4: for every team-game, how many of the team's regular starters (started 3+ of its previous 5 games)
@@ -112,8 +118,9 @@ function buildRoles(players) {
 const loaded = new Map(); // season -> Promise<{ rows, roles } | null>
 function seasonRows(season, maxAgeMs) {
   if (!loaded.has(season)) {
-    const key = `nbaef_matchups_${season}_v2`;
-    try { localStorage.removeItem(`nbaef_matchups_${season}_v1`); } catch { /* storage unavailable */ } // v1 cache had no role info
+    const key = `nbaef_matchups_${season}_v3`;
+    // v1 had no role info, v2 no exact positions (Trend Lab defense vs position)
+    try { localStorage.removeItem(`nbaef_matchups_${season}_v1`); localStorage.removeItem(`nbaef_matchups_${season}_v2`); } catch { /* storage unavailable */ }
     const p = (async () => {
       const cached = cacheGet(key, maxAgeMs);
       if (cached) return cached;
