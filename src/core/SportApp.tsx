@@ -11,6 +11,8 @@ import { PlayerAnalysis, PlayerAnalysisIntro } from "./analysis";
 import { ModelPage } from "./model";
 import { LabPanel, readTarget } from "./lab/LabPanel";
 import { DvpView, seasonTable } from "./lab/DvpView";
+import { ScreenerView } from "./lab/ScreenerView";
+import { ruleFilter } from "./lab/screener";
 import { describeCell, inTier } from "./lab/dvp";
 import { DEFAULT_FILTER, filterGames, labGames, ladder, ladderLines, lineAtTarget } from "./lab/engine";
 import { getBets, setBets, useBets } from "./betStore";
@@ -647,6 +649,28 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     return { name: t.player.name, pid: String(t.pid), pos: t.player.pos || null, game: `${g.away}@${g.home}`, gamePk: String(g.pk), opp: t.isHome ? g.away : g.home, isHome: t.isHome, props: t.props,
       cur: (d.gamelogs && d.gamelogs[t.pid]) || [], prior: (d.priorGamelogs && d.priorGamelogs[t.pid]) || [] };
   }, [labOpen, games, detail, sport]);
+  // the screener's players: every loaded game's trend subjects, with their game rows per market (built lazily)
+  // and the Board's lines per market
+  const screenSubjects = useMemo(() => {
+    if (!sport.lab || tab !== "trends") return [];
+    const out = [];
+    for (const g of games) {
+      const d = detail[g.pk];
+      if (!d || !d.ready) continue;
+      const entries = boardEntries.filter((e) => String(e.gamePk) === String(g.pk));
+      for (const t of sport.trendSubjects(g, d)) {
+        const cur = (d.gamelogs && d.gamelogs[t.pid]) || [], prior = (d.priorGamelogs && d.priorGamelogs[t.pid]) || [];
+        const gm = new Map(), bk = new Map();
+        const mine = entries.filter((e) => String(e.playerId) === String(t.pid));
+        out.push({ pid: String(t.pid), name: t.player.name, game: `${g.away}@${g.home}`, gamePk: String(g.pk), opp: t.isHome ? g.away : g.home, isHome: t.isHome, pos: (t.player && t.player.pos) || null, props: t.props,
+          games: (m) => { if (!gm.has(m)) gm.set(m, labGames(cur, prior, sport.lab.value, m, sport.lab.meta)); return gm.get(m); },
+          book: (m) => { if (!bk.has(m)) { const x = new Map(); for (const e of mine) if (e.type === m) { const l = Number(e.line); const o = x.get(l) || {}; o[e.side] = e; x.set(l, o); } bk.set(m, x); } return bk.get(m); } });
+      }
+    }
+    return out;
+  }, [sport, tab, games, detail, boardEntries]);
+  const yesNoFn = useCallback((t) => !!(isYesNoType && isYesNoType(t)), [isYesNoType]);
+  const screenDefense = useCallback((opp, pos, market) => defenseFor(opp, pos, market), [defenseFor]);
   const labEntries = useMemo(() => (labSubject ? boardEntries.filter((e) => String(e.playerId) === labSubject.pid && String(e.gamePk) === labSubject.gamePk) : []), [labSubject, boardEntries]);
   const trendGames = useMemo(() => {
     const seen = {}; const out = [];
@@ -999,8 +1023,12 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       {/* ---------------- TRENDS ---------------- */}
       {tab === "trends" && (
         <div className="screen">
-          {sport.dvp ? <div className="bar tight"><Seg label="Trends view" value={trendsView} onChange={setTrendsView} options={[["players", "Player trends"], ["defense", "Defense vs position"]]} /></div> : null}
-          {trendsView === "defense" && sport.dvp ? <DvpView src={dvp} loading={dvpLoading || !dvpSrc} modeKey={dvpSeason ? dvpSeason.mode.key : dvpMode} onMode={setDvpMode} todayTeams={Object.fromEntries(games.flatMap((g) => [[g.home, `vs ${g.away}`], [g.away, `at ${g.home}`]]))} /> : <>
+          {sport.lab ? <div className="bar tight"><Seg label="Trends view" value={trendsView} onChange={setTrendsView} options={[["players", "Player trends"], ["screener", "Screener"], ...(sport.dvp ? [["defense", "Defense vs position"]] : [])]} /></div> : null}
+          {trendsView === "screener" && sport.lab ? <ScreenerView sportId={sport.id} markets={sport.config.TREND_PROPS || []} timeLabel={sport.lab.timeLabel} hasDefense={!!dvp}
+            subjects={screenSubjects} loadedGames={gamesReady} totalGames={games.filter((g) => !g.manual).length} onLoadAll={() => loadTrendsForGames(games)} loadingAll={!!trendBulkLoading}
+            defense={screenDefense} yesNo={yesNoFn} trackedKeys={trackedKeys} onTrack={trackLab} onUntrack={untrackBet}
+            onOpenLab={(r, rule) => { const su = screenSubjects.find((x) => x.pid === r.pid && x.gamePk === r.gamePk); setLabOpen({ pk: String(r.gamePk), pid: String(r.pid), market: r.market, side: r.side, line: r.line, filter: ruleFilter(rule, su ? su.isHome : true) }); }} /> :
+          trendsView === "defense" && sport.dvp ? <DvpView src={dvp} loading={dvpLoading || !dvpSrc} modeKey={dvpSeason ? dvpSeason.mode.key : dvpMode} onMode={setDvpMode} todayTeams={Object.fromEntries(games.flatMap((g) => [[g.home, `vs ${g.away}`], [g.away, `at ${g.home}`]]))} /> : <>
           <div className="bar">
             <SearchField value={trendSearch} onChange={setTrendSearch} placeholder="Search player or team" />
             <Select label="Market" value={trendCatFilter} onChange={setTrendCatFilter} options={[["all", "All markets"], ...TREND_PROPS.map((t) => [t, t])]} />
@@ -1049,8 +1077,8 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
             {filteredTrends.length > 400 ? <div className="note" style={{ padding: 14, textAlign: "center" }}>Showing the first 400 of {filteredTrends.length.toLocaleString()}. Narrow the filters to see the rest.</div> : null}
           </div>
           </>}
-          {labSubject ? <LabPanel key={`${labSubject.gamePk}-${labSubject.pid}`} sportId={sport.id} date={date} lab={sport.lab} yesNo={(t) => !!(isYesNoType && isYesNoType(t))} subject={labSubject}
-            init={{ market: labOpen.market, side: labOpen.side, line: labOpen.line }} entries={labEntries} trackedKeys={trackedKeys}
+          {labSubject ? <LabPanel key={`${labSubject.gamePk}-${labSubject.pid}-${JSON.stringify(labOpen.filter || {})}`} sportId={sport.id} date={date} lab={sport.lab} yesNo={(t) => !!(isYesNoType && isYesNoType(t))} subject={labSubject}
+            init={{ market: labOpen.market, side: labOpen.side, line: labOpen.line, filter: labOpen.filter || null }} entries={labEntries} trackedKeys={trackedKeys}
             defense={(m) => defenseFor(labSubject.opp, labSubject.pos, m)}
             onTrack={trackLab} onUntrack={untrackBet} onProfile={() => { const n = labSubject.name, id = labSubject.pid; setLabOpen(null); goToAnalysis({ id, name: n }); }} onClose={() => setLabOpen(null)} /> : null}
         </div>

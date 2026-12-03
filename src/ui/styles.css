@@ -306,6 +306,13 @@ button.name:hover { color: var(--accent); text-decoration: underline; text-under
 .dvp-cell.t-tough { background: color-mix(in srgb, var(--neg) 24%, transparent); } .dvp-cell.t-solid { background: color-mix(in srgb, var(--neg) 11%, transparent); }
 .dvp-rank { display: inline-block; min-width: 30px; margin-left: 6px; font-size: 11px; color: var(--ink-3); text-align: left; }
 .dvp-league > td { background: var(--raise); font-weight: 600; }
+/* screener rule editor */
+.screen-rule { padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.rule-grid select.field { min-width: 128px; padding-right: 28px; }
+@media (max-width: 900px) { .screen-rule { padding: 10px 12px; } .rule-grid .frow { grid-template-columns: 120px 1fr; } }
+.rule-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px 24px; width: 100%; align-items: center; }
+.rule-grid .frow { grid-template-columns: 140px 1fr; }
+.rule-grid .frow > :last-child { justify-self: start; }
 .rate-bar { display: inline-flex; }
 @media (max-width: 1560px) { .tbl .hide-l, .rate-bar { display: none; } }
 .tbl .linkbtn { color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -340,7 +347,7 @@ button.name:hover { color: var(--accent); text-decoration: underline; text-under
   .edgebar { display: none; } .tbl .hbar { display: none; }
   /* the optimizer's pick list scrolls in its own box on a phone, so the card above stays a short scroll away */
   .picklist { max-height: 62vh; overflow: auto; overscroll-behavior: contain; }
-  .drawer-body { padding: 12px 12px 24px; } .lab-rate { display: none; } .lab-price { width: 60px; padding: 0 6px; }
+  .drawer-body { padding: 12px 12px 24px; } .lab-rate { display: none; } .lab-price { width: 54px; padding: 0 5px; } .lab-ladder .tbl th:last-child { width: 34px !important; } .lab-ladder .tbl td:last-child { padding-right: 6px; }
   .lab-ladder .tbl td, .lab-ladder .tbl th { padding: 0 5px; } .lab-ladder .tbl td:first-child, .lab-ladder .tbl th:first-child { padding-left: 10px; } .lab-chart svg { height: 160px; } .lab-stats .stat .v { font-size: 19px; }
 }
 @media (max-width: 900px) {

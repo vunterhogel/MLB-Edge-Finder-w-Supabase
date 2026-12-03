@@ -27,7 +27,7 @@ interface Props {
   sportId: string; date: string;
   lab: { value: (row: any, market: string) => number | null; meta: (row: any) => any; timeLabel: string };
   yesNo: (market: string) => boolean;
-  subject: LabSubject; init: { market: string; side: Side; line: number | null };
+  subject: LabSubject; init: { market: string; side: Side; line: number | null; filter?: Partial<LabFilter> | null };
   entries: any[];                     // this player's Board plays in this game
   trackedKeys: Set<string>;
   onTrack: (entry: any, note: string) => void;
@@ -42,7 +42,8 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
   const [market, setMarket] = useState(init.market);
   const [side, setSide] = useState<Side>(init.side);
   const [line, setLine] = useState<number | null>(init.line);
-  const [f, setF] = useState<LabFilter>(() => ({ ...DEFAULT_FILTER, ...readLS(LS_FILTER, {}), opp: null }));
+  // opened from the screener: the rule's sample; otherwise the filters used last time
+  const [f, setF] = useState<LabFilter>(() => ({ ...DEFAULT_FILTER, ...(init.filter || readLS(LS_FILTER, {})), opp: null }));
   const [vsOpp, setVsOpp] = useState(false);
   const [target, setTargetState] = useState(readTarget);
   const [prices, setPrices] = useState<Record<string, string>>(() => prunePrices(readLS(LS_PRICES, {}), date));
