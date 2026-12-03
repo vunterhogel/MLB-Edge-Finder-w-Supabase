@@ -51,13 +51,13 @@ export interface ScreenSubject {
   price?: (market: string, side: Side, line: number, boardEntry: any | null) => LinePrice;
   altLines?: (market: string, side: Side) => number[];                // lines an alt pull priced (added to the ladder)
 }
-export interface ScreenDefense { inTier: (team: string | null, tier: OppTier) => boolean; most: number | null; tier: string | null; text: string }
+export interface ScreenDefense { inTier: (team: string | null, tier: OppTier) => boolean; rank: number | null; tier: string | null; text: string } // rank: 1 = the best defense
 export interface ScreenRow {
   key: string; pid: string; name: string; game: string; gamePk: string; opp: string | null; market: string; side: Side; line: number;
   hits: number; n: number; rate: number | null; real: number | null; range: [number, number] | null; avg: number | null;
   bookLine: number | null; cushion: number | null; entry: any | null; odds: number | null; edge: number | null;
   price: LinePrice | null; gameTimeIso: string | null;
-  oppMost: number | null; oppTier: string | null; oppText: string;
+  oppRank: number | null; oppTier: string | null; oppText: string;
 }
 
 /** the Lab filter a rule's sample means, for one player (venue "tonight" resolves to his spot tonight) */
@@ -65,14 +65,14 @@ export function ruleFilter(rule: ScreenRule, isHome: boolean): LabFilter {
   return { ...DEFAULT_FILTER, window: rule.window, venue: rule.venue === "tonight" ? (isHome ? "home" : "away") : rule.venue, minMin: rule.minMin, rest: rule.rest, oppTier: rule.sampleTier };
 }
 
-export function screen(subjects: ScreenSubject[], rule: ScreenRule, defense: (opp: string | null, pos: string | null, market: string) => ScreenDefense | null, yesNo: (m: string) => boolean): ScreenRow[] {
+export function screen(subjects: ScreenSubject[], rule: ScreenRule, defense: (opp: string | null, pos: string | null, market: string, pid?: string) => ScreenDefense | null, yesNo: (m: string) => boolean): ScreenRow[] {
   const out: ScreenRow[] = [];
   const sides: Side[] = rule.side === "both" ? ["over", "under"] : [rule.side];
   for (const s of subjects) {
     const f = ruleFilter(rule, s.isHome);
     for (const market of s.props) {
       if (rule.markets.length && !rule.markets.includes(market)) continue;
-      const def = defense(s.opp, s.pos, market);
+      const def = defense(s.opp, s.pos, market, s.pid);
       // tonight's matchup and the sample's defense tier both need defense numbers for this market
       if (rule.tonight !== "all" && !(def && def.inTier(s.opp, rule.tonight))) continue;
       if (rule.sampleTier !== "all" && !def) continue;
@@ -97,7 +97,7 @@ export function screen(subjects: ScreenSubject[], rule: ScreenRule, defense: (op
           const chk = priceCheck(real, odds);
           return { key: `${s.gamePk}|${s.pid}|${market}|${side}|${line}`, pid: s.pid, name: s.name, game: s.game, gamePk: s.gamePk, opp: s.opp, market, side, line, hits, n, rate, real, range: wilson(hits, n), avg,
             bookLine, cushion, entry: p && p.fromBoard ? p.fromBoard : null, odds, edge: chk ? chk.edge : null, price: p && p.odds != null ? p : null, gameTimeIso: s.gameTimeIso || null,
-            oppMost: def ? def.most : null, oppTier: def ? def.tier : null, oppText: def ? def.text : "" };
+            oppRank: def ? def.rank : null, oppTier: def ? def.tier : null, oppText: def ? def.text : "" };
         };
         if (rule.lineMode === "book") {
           for (const line of book.keys()) {

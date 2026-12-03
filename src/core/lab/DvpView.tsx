@@ -2,13 +2,14 @@
    ranked across the league and colored by tier (green = soft, red = tough). Built from data the projection
    models already load; nothing here spends credits. */
 import React, { useMemo, useState } from "react";
-import { Badge, Seg, Select, Switch, Team, Th, cx } from "../../ui/kit";
+import { RotateCcw } from "lucide-react";
+import { Badge, Btn, Seg, Select, Switch, Team, Th, cx } from "../../ui/kit";
 import { buildDvp, describeCell, ordinal } from "./dvp";
 
 export interface DvpSource {
   sport: string; stats: { key: string; label: string; short?: string; side?: string; minor?: boolean }[]; recentN: number; recentLabel: string; paceAdj: boolean;
   modes: { key: string; label: string; positions: { key: string; label: string }[]; rows: any[]; note: string }[];
-  marketStat: (market: string) => string | null; playerPos: (pos: string, mode: string) => string | null; statsFor?: (posKey: string) => string[];
+  marketStat: (market: string) => string | null; playerPos: (pos: string, mode: string, pid?: string | null) => string | null; statsFor?: (posKey: string) => string[];
   through: string | null; source: string;
 }
 
@@ -34,6 +35,9 @@ export function DvpView({ src, loading, modeKey, onMode, todayTeams }: { src: Dv
     return <div className="scroll"><div className="page"><div className="panel" style={{ padding: 24 }}><div className="note">{loading ? "Loading every team's defensive numbers…" : "Defense vs position isn't available for this sport yet."}</div></div></div></div>;
   }
   const sk = sort && stats.some((s) => s.key === sort.k) ? sort : { k: stats[0] ? stats[0].key : "", d: -1 };
+  // back to the default view: the first positions view and position, season, no pace adjustment, every team, first stat
+  const changed = mode.key !== src.modes[0].key || pos != null || win !== "season" || pace || todayOnly || sort != null;
+  const reset = () => { onMode(src.modes[0].key); setPos(null); setWin("season"); setPace(false); setTodayOnly(false); setSort(null); };
   const n = table.teams.filter((t) => table.cells[t] && table.cells[t][P.key] && table.cells[t][P.key][sk.k] && table.cells[t][P.key][sk.k].perGame != null).length;
   let teams = table.teams.filter((t) => table.cells[t] && table.cells[t][P.key]);
   if (todayOnly) teams = teams.filter((t) => todayTeams[t]);
@@ -45,7 +49,7 @@ export function DvpView({ src, loading, modeKey, onMode, todayTeams }: { src: Dv
   return (
     <>
       <div className="bar">
-        {src.modes.length > 1 ? <Seg label="Positions" value={mode.key} onChange={onMode} options={src.modes.map((m) => [m.key, m.label])} /> : null}
+        {src.modes.length > 1 ? <Select label="Positions" value={mode.key} onChange={onMode} options={src.modes.map((m) => [m.key, m.key === "group" ? "Position groups" : "Exact positions"])} /> : null}
         <span className="hide-s"><Seg label="Position" value={P.key} onChange={setPos} options={mode.positions.map((p) => [p.key, p.label])} /></span>
         <span className="show-s"><Select label="Position" value={P.key} onChange={setPos} options={mode.positions.map((p) => [p.key, p.label])} /></span>
         {/* on a phone the table shows one stat at a time */}
@@ -53,10 +57,12 @@ export function DvpView({ src, loading, modeKey, onMode, todayTeams }: { src: Dv
         <Seg label="Games" value={win} onChange={setWin} options={[["season", "Season"], ["recent", src.recentLabel]]} />
         {src.paceAdj ? <Switch on={pace} onChange={setPace} title="Per game at league-average pace, so fast teams don't look softer just for playing more possessions">Pace-adjusted</Switch> : null}
         <Switch on={todayOnly} onChange={setTodayOnly}>Today's teams</Switch>
+        <span className="grow" />
+        <Btn sm kind="ghost" disabled={!changed} onClick={reset} title="Back to the default view"><RotateCcw />Reset</Btn>
       </div>
       <div className="scroll"><div className="page grid" style={{ gap: 12 }}>
       <div className="note">
-        What each team allows to {P.label.toLowerCase()} per game{win === "recent" ? ` over its ${src.recentLabel.toLowerCase()} games` : " this season"}{pace && src.paceAdj ? ", at league-average pace" : ""}. The small number is its rank: 1st = allows the most (softest). Green is soft, red is tough. Source: {src.source}{src.through ? `, through ${src.through}` : ""}.{mode.note ? ` ${mode.note}` : ""}
+        What each team allows to {P.label.toLowerCase()} per game{win === "recent" ? ` over its ${src.recentLabel.toLowerCase()} games` : " this season"}{pace && src.paceAdj ? ", at league-average pace" : ""}. The small number is its defense rank: 1st = allows the least (the best defense, red), last = allows the most (the softest, green). Source: {src.source}{src.through ? `, through ${src.through}` : ""}.{mode.note ? ` ${mode.note}` : ""}
       </div>
       <div className="panel" style={{ overflowX: "auto" }}>
         <table className="tbl dense dvp">
@@ -73,8 +79,8 @@ export function DvpView({ src, loading, modeKey, onMode, todayTeams }: { src: Dv
                 <tr key={t}>
                   <td><span className="row" style={{ gap: 8 }}><Team sport={src.sport} ab={t} />{todayTeams[t] ? <Badge title={`Plays today: ${todayTeams[t]}`}>today</Badge> : null}</span></td>
                   <td className="r num mid hide-s">{g ? g.games : "–"}</td>
-                  {stats.map((s) => { const c = row[s.key], nn = table.teams.filter((x) => table.cells[x][P.key][s.key]?.perGame != null).length, most = c && c.rank != null ? nn - c.rank + 1 : null;
-                    return <td key={s.key} className={cx("r num dvp-cell", c && c.tier ? `t-${c.tier}` : "", s.key === sk.k ? "" : "hide-s", s.key !== sk.k && s.minor && "hide-t")} title={c ? `${t} ${describeCell(c, nn, s.label, P.label.toLowerCase(), offense(s))}` : ""}>{c && c.perGame != null ? c.perGame.toFixed(1) : "–"}<span className="dvp-rank">{most ? ordinal(most) : ""}</span></td>; })}
+                  {stats.map((s) => { const c = row[s.key], nn = table.teams.filter((x) => table.cells[x][P.key][s.key]?.perGame != null).length;
+                    return <td key={s.key} className={cx("r num dvp-cell", c && c.tier ? `t-${c.tier}` : "", s.key === sk.k ? "" : "hide-s", s.key !== sk.k && s.minor && "hide-t")} title={c ? `${t} ${describeCell(c, nn, s.label, P.label.toLowerCase(), offense(s))}` : ""}>{c && c.perGame != null ? c.perGame.toFixed(1) : "–"}<span className="dvp-rank">{c && c.rank != null ? ordinal(c.rank) : ""}</span></td>; })}
                 </tr>
               );
             })}

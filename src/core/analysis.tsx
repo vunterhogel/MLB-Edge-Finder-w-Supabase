@@ -18,7 +18,7 @@ import { pct } from "./math";
 import { projMeta } from "./ui";
 import { BoardHead, BoardRow } from "./cards";
 import { Chip } from "./slate";
-import { Badge, Btn, Empty, Panel, Seg, Stat, cap, cx, fDay, fDelta } from "../ui/kit";
+import { Badge, Btn, Empty, GameTag, Panel, Seg, Stat, cap, cx, fDay, fDelta, fSigned, tone } from "../ui/kit";
 import { FormBars } from "../ui/charts";
 
 const TONE = { sky: "accent-t", good: "pos", bad: "neg", warn: "warn", muted: "dim" };
@@ -111,12 +111,34 @@ function SplitsCard({ splits }) {
 }
 
 // intro = the sport's text: { file, fileSub, slate(games) -> string, slateSub }
-export function PlayerAnalysisIntro({ games, boardCount, intro }) {
+/* Before a search (design pass 2026-12-03): what the page does, and the players with the most to look at on
+   today's board, best expected return first, one click to open each. */
+export function PlayerAnalysisIntro({ games, boardEntries = [], intro, sportId, onPick }) {
+  const players = useMemo(() => {
+    const by = new Map();
+    for (const e of boardEntries) {
+      if (e.playerId == null || !e.name) continue;
+      const k = String(e.playerId), x = by.get(k) || { id: e.playerId, name: e.name, game: e.game, n: 0, best: null };
+      x.n += 1; if (e.ev != null && (x.best == null || e.ev > x.best)) x.best = e.ev;
+      by.set(k, x);
+    }
+    return [...by.values()].sort((a, b) => (b.best ?? -9) - (a.best ?? -9)).slice(0, 18);
+  }, [boardEntries]);
+  const live = (games || []).filter((g) => g.status === "LIVE").length;
   return (
-    <div className="grid g3">
-      <Panel title="Player file"><div>{intro.file}</div><div className="note" style={{ marginTop: 6 }}>{intro.fileSub}</div></Panel>
-      <Panel title="Slate context"><div>{intro.slate(games || [])}</div><div className="note" style={{ marginTop: 6 }}>{intro.slateSub}</div></Panel>
-      <Panel title="Market context"><div>{boardCount} priced play{boardCount === 1 ? "" : "s"} on the board.</div><div className="note" style={{ marginTop: 6 }}>Odds, market with the vig removed, edge and EV.</div></Panel>
+    <div className="grid" style={{ gap: 16 }}>
+      {players.length ? (
+        <Panel title="On today's board" sub={`${(games || []).length} game${(games || []).length === 1 ? "" : "s"}${live ? `, ${live} live` : ""}, ${boardEntries.length.toLocaleString()} priced plays. Players with the best expected return first.`} flush>
+          <div className="pgrid">
+            {players.map((p) => (
+              <button type="button" key={p.id} className="pcard" onClick={() => onPick({ id: p.id, name: p.name })}>
+                <span className="name trunc">{p.name}</span>
+                <span className="row" style={{ gap: 8 }}><GameTag sport={sportId} game={p.game} /><span className="note num nw">{p.n} play{p.n === 1 ? "" : "s"}{p.best != null ? <>, best <span className={tone(p.best)}>{fSigned(p.best)}</span></> : null}</span></span>
+              </button>
+            ))}
+          </div>
+        </Panel>
+      ) : <Panel title={intro.file}><div className="note">Each file has his {intro.fileSub.replace(/ · /g, ", ")}. Once odds are pulled on the Board, the players with the most to look at today show up here.</div></Panel>}
     </div>
   );
 }

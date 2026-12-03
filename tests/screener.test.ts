@@ -14,7 +14,7 @@ const subj = (name: string, log: any[], tonight: string, bookLine: number) => ({
   book: () => new Map([[bookLine, { over: { id: `${name}-o`, odds: -110, line: String(bookLine), side: "over" }, under: { id: `${name}-u`, odds: -110, line: String(bookLine), side: "under" } }]]),
 });
 const soft = new Set(["SOFT"]);
-const defense = (opp: string | null) => ({ inTier: (t: string | null, tier: string) => tier === "all" || (tier.startsWith("soft") ? soft.has(String(t)) : !soft.has(String(t))), most: opp === "SOFT" ? 2 : 25, tier: opp === "SOFT" ? "soft" : "tough", text: `${opp} text` });
+const defense = (opp: string | null) => ({ inTier: (t: string | null, tier: string) => tier === "all" || (tier.startsWith("soft") ? soft.has(String(t)) : !soft.has(String(t))), rank: opp === "SOFT" ? 29 : 4, tier: opp === "SOFT" ? "soft" : "tough", text: `${opp} text` });
 const yesNo = () => false;
 
 test("find the line: the toughest line he clears at the target over the sample", () => {

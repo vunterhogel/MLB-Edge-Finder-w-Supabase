@@ -18,7 +18,7 @@ const lineStr = (l: number) => String(Number(l.toFixed(1)));
 interface Props {
   sportId: string; markets: string[]; timeLabel: string; hasDefense: boolean;
   subjects: ScreenSubject[]; loadedGames: number; totalGames: number; onLoadAll: (() => void) | null; loadingAll: boolean;
-  defense: (opp: string | null, pos: string | null, market: string) => ScreenDefense | null;
+  defense: (opp: string | null, pos: string | null, market: string, pid?: string) => ScreenDefense | null;
   yesNo: (m: string) => boolean;
   trackedKeys: Set<string>; onTrack: (entry: any, note: string) => void; onUntrack: (entry: any) => void;
   onOpenLab: (row: ScreenRow, rule: ScreenRule) => void;
@@ -46,7 +46,7 @@ export function ScreenerView({ sportId, markets, timeLabel, hasDefense, subjects
   const rows = useMemo(() => screen(subjects, rule, defense, yesNo), [subjects, rule, defense, yesNo]);
   const sort = sortPick || (rule.lineMode === "find" ? { k: "cushion", d: -1 } : { k: "real", d: -1 });
   const sorted = useMemo(() => {
-    const v = (r: ScreenRow) => (sort.k === "name" ? r.name : sort.k === "oppSoft" ? (r.oppMost == null ? null : -r.oppMost) : (r as any)[sort.k]);
+    const v = (r: ScreenRow) => (sort.k === "name" ? r.name : sort.k === "oppSoft" ? r.oppRank : (r as any)[sort.k]);
     return [...rows].sort((a, b) => {
       const x = v(a), y = v(b);
       if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
@@ -116,7 +116,7 @@ export function ScreenerView({ sportId, markets, timeLabel, hasDefense, subjects
               <Th k="rate" sort={sort} onSort={setSort} r>Hit</Th><Th k="real" sort={sort} onSort={setSort} r title="Shrunk toward his longer history; the range is in the tooltip">Realistic</Th>
               <th className="r hide-s hide-t" title="The Board's line for this market">Book</th>
               {find ? <Th k="cushion" sort={sort} onSort={setSort} r className="hide-s" title="How far past the Board's line this line is (positive = tougher than the book's)">Vs book</Th> : null}
-              {hasDefense ? <Th k="oppSoft" sort={sort} onSort={setSort} r className="hide-s" title="Tonight's opponent against his position for this market: 1st = allows the most">Opp D</Th> : null}
+              {hasDefense ? <Th k="oppSoft" sort={sort} onSort={setSort} r className="hide-s" title="Tonight's opponent's defense rank against his position for this market: 1st = the best defense (red), last = the softest (green)">Opp D</Th> : null}
               <Th k="odds" sort={sort} onSort={setSort} r className="hide-s" title="DraftKings' price for this exact line: the Board's, an alt pull, or typed in the Lab">Price</Th>
               <Th k="edge" sort={sort} onSort={setSort} r className="hide-s" title="Realistic rate minus the price's break-even">Edge</Th>
               <th style={{ width: 112 }} />
@@ -125,15 +125,15 @@ export function ScreenerView({ sportId, markets, timeLabel, hasDefense, subjects
               const e = entryOf(r), tracked = e ? trackedKeys.has(e.id) : false;
               return (
                 <tr key={r.key}>
-                  <td><button type="button" className="name trunc linkbtn" style={{ maxWidth: 160 }} onClick={() => onOpenLab(r, rule)} title="Open his ladder in the Trend Lab with this rule's sample">{r.name}</button>
-                    <div className="show-s sub"><b>{sideWord(r)}</b> {r.market}{r.oppMost != null ? <> · <span className={r.oppTier ? `opp-${r.oppTier}` : ""}>{r.opp} D {ordinal(r.oppMost)}</span></> : null}{r.odds != null ? <> · <span className="num">{fOdds(r.odds)}</span>{r.edge != null ? <> <span className={cx("num", tone(r.edge))}>{fSigned(r.edge)}</span></> : null}</> : null}</div></td>
+                  <td><button type="button" className="name trunc linkbtn" style={{ maxWidth: 180 }} onClick={() => onOpenLab(r, rule)} title="Open his ladder in the Trend Lab with this rule's sample">{r.name}</button>
+                    <div className="show-s sub"><b>{sideWord(r)}</b> {r.market}{r.oppRank != null ? <> · <span className={cx("nw", r.oppTier ? `opp-${r.oppTier}` : "")}>{r.opp} D {ordinal(r.oppRank)}</span></> : null}{r.odds != null ? <> · <span className="nw"><span className="num">{fOdds(r.odds)}</span>{r.edge != null ? <> <span className={cx("num", tone(r.edge))}>{fSigned(r.edge)}</span></> : null}</span></> : null}</div></td>
                   <td className="hide-s hide-t"><GameTag sport={sportId} game={r.game} /></td>
                   <td className="pick hide-s"><b>{sideWord(r)}</b> <span className="mid">{r.market}</span></td>
                   <td className="r num"><span className="mid">{r.hits}/{r.n}</span> {fPct(r.rate, 0)}</td>
                   <td className="r num" style={{ fontWeight: 640 }} title={r.range ? `Range ${fPct(r.range[0], 0)} to ${fPct(r.range[1], 0)}` : ""}>{fPct(r.real, 0)}</td>
                   <td className="r num hide-s hide-t">{r.bookLine != null ? (yesNo(r.market) ? "Yes" : lineStr(r.bookLine)) : <span className="dim">–</span>}</td>
                   {find ? <td className={cx("r num hide-s", r.cushion != null ? (r.cushion > 0 ? "pos" : r.cushion < 0 ? "neg" : "mid") : "dim")}>{r.cushion != null ? `${r.cushion > 0 ? "+" : ""}${Number(r.cushion.toFixed(1))}` : "–"}</td> : null}
-                  {hasDefense ? <td className={cx("r num hide-s", r.oppTier ? `opp-${r.oppTier}` : "dim")} title={r.oppText}>{r.oppMost != null ? ordinal(r.oppMost) : "–"}</td> : null}
+                  {hasDefense ? <td className={cx("r num hide-s", r.oppTier ? `opp-${r.oppTier}` : "dim")} title={r.oppText}>{r.oppRank != null ? ordinal(r.oppRank) : "–"}</td> : null}
                   <td className="r num hide-s">{r.odds != null ? <>{fOdds(r.odds)}{r.price && SRC[r.price.src || ""] ? <div className="note">{SRC[r.price.src || ""]}</div> : null}</> : <span className="dim">–</span>}</td>
                   <td className={cx("r num hide-s", r.edge != null ? tone(r.edge) : "dim")} style={{ fontWeight: 620 }} title={r.odds != null ? `At ${fOdds(r.odds)}` : "No price yet: open the Lab to price this line"}>{r.edge != null ? fSigned(r.edge) : "–"}</td>
                   <td className="r"><span className="row" style={{ gap: 4, justifyContent: "flex-end" }}>

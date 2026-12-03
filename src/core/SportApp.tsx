@@ -21,7 +21,7 @@ import { getBets, setBets, useBets } from "./betStore";
 import { linePatchesFromOdds } from "./bets";
 import { betFromEntry, clearBoard, getBoard, peekPullRequest, saveBoard, setLiveCredits, setSlate, takePullRequest } from "./live";
 import { clearBoardLog as wipeBoardLog, downloadBoardLogCsv, downloadSnapshotsCsv, settleBoardLog as gradeBoardLog } from "./boardlog";
-import { Badge, Banner, Btn, Empty, Expander, Field, MenuBtn, Panel, Pop, SearchField, Seg, Select, Switch, Team, TextIn, Th, confirmDialog, cx, fOdds, fPct, fSigned, fTime, readLS, toast, writeLS } from "../ui/kit";
+import { Badge, Banner, Btn, Empty, Expander, Field, MenuBtn, Panel, Pop, SearchField, Seg, Select, SubNav, Switch, Team, TextIn, Th, confirmDialog, cx, fOdds, fPct, fSigned, fTime, readLS, toast, writeLS } from "../ui/kit";
 
 /* SportApp: the shared Edge Finder shell (Slate / Board / Trends / Players / Model).
    Tracked bets and their stats live in the hub (src/hub); this page tracks into the same shared store.
@@ -591,9 +591,9 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   const dvp = dvpSrc && dvpSrc.src ? dvpSrc.src : null;
   const dvpSeason = useMemo(() => seasonTable(dvp, dvpMode), [dvp, dvpMode]);
   // where tonight's opponent ranks against a player's position for one market: { most, n, cell, text } or null
-  const defenseFor = useCallback((opp, pos, market) => {
+  const defenseFor = useCallback((opp, pos, market, pid = null) => {
     if (!dvp || !dvpSeason || !opp) return null;
-    const posKey = dvp.playerPos(pos, dvpSeason.mode.key) || (dvpSeason.mode.key !== "group" ? dvp.playerPos(pos, "group") : null);
+    const posKey = dvp.playerPos(pos, dvpSeason.mode.key, pid) || (dvpSeason.mode.key !== "group" ? dvp.playerPos(pos, "group", pid) : null);
     const stat = dvp.marketStat(market);
     if (!posKey || !stat) return null;
     // a position the exact view doesn't have (a player listed only as G) reads from the G / F / C table
@@ -604,7 +604,8 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     const cellOf = (team) => (T.table.cells[team] && T.table.cells[team][posKey] && T.table.cells[team][posKey][stat]) || null;
     const c = cellOf(opp);
     return {
-      n: rankedN, cell: c, most: c && c.rank != null ? rankedN - c.rank + 1 : null, posLabel: P.label.toLowerCase(), statLabel: st.label,
+      // defense rank, the usual way: 1st = allows the least (the best defense), last = allows the most (the softest)
+      n: rankedN, cell: c, rank: c && c.rank != null ? c.rank : null, posLabel: P.label.toLowerCase(), statLabel: st.label,
       text: c ? `${opp} ${describeCell(c, rankedN, st.label, P.label.toLowerCase(), st.side === "offense")}` : "",
       rankOf: (team) => { const x = cellOf(team); return x ? x.rank : null; },
       inTier: (team, tier) => { const x = cellOf(team); return inTier(x ? x.rank : null, rankedN, tier); },
@@ -622,9 +623,9 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
           const card = buildTrendCard(t.player, t.pid, type, merged, g, t.isHome, bEntriesForGame, trendRecentN);
           if (!card) continue;
           card.pos = t.player && t.player.pos;
-          const df = defenseFor(card.opp, card.pos, type);
-          card.oppMost = df && df.most != null ? df.most : null; card.oppN = df ? df.n : null; card.oppTier = df && df.cell ? df.cell.tier : null; card.oppText = df ? df.text : "";
-          card.oppSoft = card.oppMost != null ? -card.oppMost : null; // sorts softest first
+          const df = defenseFor(card.opp, card.pos, type, t.pid);
+          card.oppRank = df && df.rank != null ? df.rank : null; card.oppN = df ? df.n : null; card.oppTier = df && df.cell ? df.cell.tier : null; card.oppText = df ? df.text : "";
+          card.oppSoft = card.oppRank; // a higher rank is a softer defense: sorting it high to low puts the softest first
           // Trend Lab: the toughest line he clears at the target rate over the same last-N games
           if (sport.lab) {
             const lg = labGames((d.gamelogs && d.gamelogs[t.pid]) || [], (d.priorGamelogs && d.priorGamelogs[t.pid]) || [], sport.lab.value, type, sport.lab.meta);
@@ -675,7 +676,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     return out;
   }, [sport, tab, games, detail, boardEntries, date, priceVer]);
   const yesNoFn = useCallback((t) => !!(isYesNoType && isYesNoType(t)), [isYesNoType]);
-  const screenDefense = useCallback((opp, pos, market) => defenseFor(opp, pos, market), [defenseFor]);
+  const screenDefense = useCallback((opp, pos, market, pid) => defenseFor(opp, pos, market, pid), [defenseFor]);
   const labEntries = useMemo(() => (labSubject ? boardEntries.filter((e) => String(e.playerId) === labSubject.pid && String(e.gamePk) === labSubject.gamePk) : []), [labSubject, boardEntries]);
   const trendGames = useMemo(() => {
     const seen = {}; const out = [];
@@ -1075,7 +1076,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       {/* ---------------- TRENDS ---------------- */}
       {tab === "trends" && (
         <div className="screen">
-          {sport.lab ? <div className="bar tight"><Seg label="Trends view" value={trendsView} onChange={setTrendsView} options={[["players", "Player trends"], ["screener", "Screener"], ...(sport.dvp ? [["defense", "Defense vs position"]] : [])]} /></div> : null}
+          {sport.lab ? <SubNav label="Trends view" value={trendsView} onChange={setTrendsView} options={[["players", "Player trends"], ["screener", "Screener"], ...(sport.dvp ? [["defense", "Defense vs position"]] : [])]} /> : null}
           {trendsView === "screener" && sport.lab ? <ScreenerView sportId={sport.id} markets={sport.config.TREND_PROPS || []} timeLabel={sport.lab.timeLabel} hasDefense={!!dvp}
             subjects={screenSubjects} loadedGames={gamesReady} totalGames={games.filter((g) => !g.manual).length} onLoadAll={() => loadTrendsForGames(games)} loadingAll={!!trendBulkLoading}
             defense={screenDefense} yesNo={yesNoFn} trackedKeys={trackedKeys} onTrack={trackLab} onUntrack={untrackBet} onOptimize={sendToOptimizer}
@@ -1120,7 +1121,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
                   <thead><tr>
                     <Th k="name" sort={trendSort} onSort={setTrendSort}>Player</Th><Th k="game" sort={trendSort} onSort={setTrendSort} className="hide-s">Game</Th><Th k="type" sort={trendSort} onSort={setTrendSort} className="hide-s">Pick</Th>
                     <Th k="odds" sort={trendSort} onSort={setTrendSort} r className="hide-s hide-m">Odds</Th><Th k="recentForm" sort={trendSort} onSort={setTrendSort} r>Last {trendRecentN}</Th><Th k="cushion" sort={trendSort} onSort={setTrendSort} r title={`The toughest line he cleared at least ${Math.round(labTarget * 100)}% of the time over the same games, and how far it sits from this line (sort by that gap)`}>Clears {Math.round(labTarget * 100)}%</Th>
-                    <Th k="oppSoft" sort={trendSort} onSort={setTrendSort} r className="hide-s" title="Where tonight's opponent ranks in what it allows to his position for this market: 1st = allows the most (softest). Green is soft, red is tough.">Opp D</Th><Th k="vsOpp" sort={trendSort} onSort={setTrendSort} r className="hide-s hide-t" title="His record against this opponent">Vs opponent</Th><Th k="homeAway" sort={trendSort} onSort={setTrendSort} r className="hide-s hide-m" title="His record in the same home or away spot as this game">Home or away</Th>
+                    <Th k="oppSoft" sort={trendSort} onSort={setTrendSort} r className="hide-s" title="Tonight's opponent's defense rank against his position for this market: 1st = the best defense (allows the least, red), last = the softest (allows the most, green).">Opp D</Th><Th k="vsOpp" sort={trendSort} onSort={setTrendSort} r className="hide-s hide-t" title="His record against this opponent">Vs opponent</Th><Th k="homeAway" sort={trendSort} onSort={setTrendSort} r className="hide-s hide-m" title="His record in the same home or away spot as this game">Home or away</Th>
                     <Th k="modelP" sort={trendSort} onSort={setTrendSort} r className="hide-s hide-m hide-l">Model</Th><Th k="ev" sort={trendSort} onSort={setTrendSort} r className="hide-s">EV</Th><th style={{ width: 52 }} />
                   </tr></thead>
                   <tbody>{filteredTrends.slice(0, 400).map((c) => { const entry = c.boardEntryId ? entryById.get(c.boardEntryId) : null; return <TrendRow key={c.id} c={c} entry={entry} sportId={sport.id} cfg={rowCfg} tracked={entry ? trackedKeys.has(entry.id) : false} onTrack={onTrack} onUntrack={onUntrack} onPlayer={onPlayer} onLab={onLab} target={labTarget} />; })}</tbody>
@@ -1131,7 +1132,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
           </>}
           {labSubject ? <LabPanel key={`${labSubject.gamePk}-${labSubject.pid}-${JSON.stringify(labOpen.filter || {})}`} sportId={sport.id} date={date} lab={sport.lab} yesNo={(t) => !!(isYesNoType && isYesNoType(t))} subject={labSubject}
             init={{ market: labOpen.market, side: labOpen.side, line: labOpen.line, filter: labOpen.filter || null }} entries={labEntries} trackedKeys={trackedKeys}
-            defense={(m) => defenseFor(labSubject.opp, labSubject.pos, m)} alt={labAlt(labSubject.gamePk)} onOptimize={sendToOptimizer}
+            defense={(m) => defenseFor(labSubject.opp, labSubject.pos, m, labSubject.pid)} alt={labAlt(labSubject.gamePk)} onOptimize={sendToOptimizer}
             onTrack={trackLab} onUntrack={untrackBet} onProfile={() => { const n = labSubject.name, id = labSubject.pid; setLabOpen(null); goToAnalysis({ id, name: n }); }} onClose={() => setLabOpen(null)} /> : null}
         </div>
       )}
@@ -1157,7 +1158,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
                 </div>
               </Panel>
             ) : null}
-            {!analysisProfile && !analysisLoading && analysisResults.length === 0 ? <PlayerAnalysisIntro games={games} boardCount={boardEntries.length} intro={meta.intro} /> : null}
+            {!analysisProfile && !analysisLoading && analysisResults.length === 0 ? <PlayerAnalysisIntro games={games} boardEntries={boardEntries} intro={meta.intro} sportId={sport.id} onPick={(p) => selectAnalysisPlayer(p)} /> : null}
             {analysisLoading ? <div className="note" style={{ padding: "40px 0", textAlign: "center" }}>Loading the player.</div> : null}
             {analysisProfile && !analysisLoading ? (
               <PlayerAnalysis

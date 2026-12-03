@@ -34,7 +34,7 @@ interface Props {
   onProfile: (() => void) | null;
   onClose: () => void;
   // where tonight's opponent ranks against his position for a market (core/lab/dvp.ts via SportApp), or null
-  defense?: (market: string) => { n: number; most: number | null; cell: any; text: string; posLabel: string; statLabel: string; inTier: (team: string | null, tier: any) => boolean } | null;
+  defense?: (market: string) => { n: number; rank: number | null; cell: any; text: string; posLabel: string; statLabel: string; inTier: (team: string | null, tier: any) => boolean } | null;
   alt?: LabAlt | null;
   onOptimize?: ((entry: any, myP: number | null) => void) | null;
 }

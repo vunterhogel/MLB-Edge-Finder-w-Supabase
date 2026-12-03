@@ -207,6 +207,15 @@ export function GameTag({ sport, game }) {
   if (parts.length !== 2) return <span className="mid">{game}</span>;
   return <span className="row" style={{ gap: 4 }}><Team sport={sport} ab={parts[0].trim()} /><span className="dim" style={{ fontSize: 11 }}>@</span><Team sport={sport} ab={parts[1].trim()} /></span>;
 }
+/* a page's own sections below the top tabs (e.g. Trends: Player trends / Screener / Defense vs position):
+   navigation, so it reads as tabs, not as a filter */
+export function SubNav({ value, onChange, options, label }) {
+  return (
+    <nav className="subnav" aria-label={label}>
+      {options.map(([k, l]) => <button key={k} type="button" className={cx("subtab", value === k && "on")} aria-current={value === k ? "page" : undefined} onClick={() => onChange(k)}>{l}</button>)}
+    </nav>
+  );
+}
 export const Badge = ({ kind = "", children, title }) => <span className={cx("badge", kind)} title={title}>{children}</span>;
 export function StatusBadge({ status }) {
   const map = { open: ["line", "Open"], won: ["won", "Won"], lost: ["lost", "Lost"], push: ["", "Push"], void: ["", "Void"] };
