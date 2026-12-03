@@ -1,13 +1,15 @@
 /* Trend Lab screener (step 3, 2026-12-03): rules that scan today's whole slate for lines a player clears at a
    chosen rate, with tonight's defensive matchup. Rules save as presets (per sport, in this browser). Results open
-   the player's ladder in the Lab with the rule's sample applied; a line the Board prices can be tracked here. */
+   the player's ladder in the Lab with the rule's sample applied. A line with a DraftKings price (the Board's, an
+   alt pull or typed in the Lab) can be tracked or sent to the Picks optimizer from here. */
 import React, { useMemo, useState } from "react";
-import { BookmarkPlus, Check, ChevronDown, ChevronUp, FlaskConical, Pencil, X } from "lucide-react";
+import { BookmarkPlus, Check, ChevronDown, ChevronUp, FlaskConical, Pencil, Sparkles, X } from "lucide-react";
 import { Btn, Field, GameTag, MultiPick, Pop, Seg, Select, Switch, TextIn, Th, cx, fOdds, fPct, fSigned, readLS, tone, writeLS } from "../../ui/kit";
 import { TrackBtn } from "../cards";
 import { BUILT_IN_RULES, DEFAULT_RULE, describeRule, screen } from "./screener";
 import type { ScreenDefense, ScreenRule, ScreenRow, ScreenSubject } from "./screener";
 import { OPP_TIERS, ordinal } from "./dvp";
+import { labEntry } from "./prices";
 
 const pct = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1].map((t) => [String(t), `${Math.round(t * 100)}%`]);
 const numOrNull = (v: string) => (v === "" || isNaN(Number(v)) ? null : Number(v));
@@ -20,9 +22,10 @@ interface Props {
   yesNo: (m: string) => boolean;
   trackedKeys: Set<string>; onTrack: (entry: any, note: string) => void; onUntrack: (entry: any) => void;
   onOpenLab: (row: ScreenRow, rule: ScreenRule) => void;
+  onOptimize?: ((entry: any, myP: number | null) => void) | null;
 }
 
-export function ScreenerView({ sportId, markets, timeLabel, hasDefense, subjects, loadedGames, totalGames, onLoadAll, loadingAll, defense, yesNo, trackedKeys, onTrack, onUntrack, onOpenLab }: Props) {
+export function ScreenerView({ sportId, markets, timeLabel, hasDefense, subjects, loadedGames, totalGames, onLoadAll, loadingAll, defense, yesNo, trackedKeys, onTrack, onUntrack, onOpenLab, onOptimize = null }: Props) {
   const LS_RULES = `ef_screen_rules_v1_${sportId}`, LS_CUR = `ef_screen_current_v1_${sportId}`;
   const [saved, setSaved] = useState<ScreenRule[]>(() => readLS(LS_RULES, []));
   const [rule, setRuleState] = useState<ScreenRule>(() => ({ ...DEFAULT_RULE, ...readLS(LS_CUR, BUILT_IN_RULES[1]) }));
@@ -53,6 +56,10 @@ export function ScreenerView({ sportId, markets, timeLabel, hasDefense, subjects
   const find = rule.lineMode === "find";
   const sideWord = (r: ScreenRow) => (yesNo(r.market) ? (r.side === "over" ? "Yes" : "No") : `${r.side === "over" ? "Over" : "Under"} ${lineStr(r.line)}`);
   const note = (r: ScreenRow) => `${r.hits}/${r.n} (screener: ${describeRule(rule)}), realistic ${fPct(r.real, 0)}`;
+  // the entry to track or send on: the Board's play, or the line off the Board at its alt-pulled or typed price
+  const entryOf = (r: ScreenRow) => (r.entry ? { ...r.entry, labNote: note(r), priceSrc: "board" }
+    : r.price && r.odds != null ? labEntry({ gamePk: r.gamePk, game: r.game, pid: r.pid, name: r.name, gameTimeIso: r.gameTimeIso }, r.market, r.side, r.line, r.odds, r.real, r.avg, r.price, note(r)) : null);
+  const SRC: Record<string, string> = { alt: "alt", typed: "typed", board: "" };
 
   return (
     <>
@@ -95,41 +102,44 @@ export function ScreenerView({ sportId, markets, timeLabel, hasDefense, subjects
             {hasDefense ? <Field label="Tonight's opponent" title="Tonight's opponent's tier against his position for that market"><Select sm label="Tonight's opponent" value={rule.tonight} onChange={(tonight) => setRule({ tonight })} options={OPP_TIERS.map(([k, l]) => [k, k === "all" ? "Any defense" : `${l} D`])} /></Field> : null}
             {find ? <Field label={rule.side === "under" ? "Line at most" : "Line at least"}><TextIn value={rule.minLine == null ? "" : String(rule.minLine)} onChange={(v) => setRule({ minLine: numOrNull(v) })} /></Field> : null}
             {find ? <Field label="Past the book line by" title="How far past the Board's line the found line must be (positive = a tougher line than the book's)"><TextIn value={rule.minCushion == null ? "" : String(rule.minCushion)} onChange={(v) => setRule({ minCushion: numOrNull(v) })} /></Field> : null}
-            {find ? <Switch on={rule.needPrice} onChange={(needPrice) => setRule({ needPrice })} title="Only lines the Board has a DraftKings price for">Board price only</Switch> : null}
+            {find ? <Switch on={rule.needPrice} onChange={(needPrice) => setRule({ needPrice })} title="Only lines with a DraftKings price: the Board's, an alt pull from the Lab, or one you typed">Priced lines only</Switch> : null}
           </div>
         </div>
       ) : null}
-        <div className="note" style={{ padding: "10px 20px 0" }}>{describeRule(rule)}. Hit rates are history: the price is the test. Open a line in the Lab to type DraftKings' alt price and see the edge.</div>
+        <div className="note" style={{ padding: "10px 20px 0" }}>{describeRule(rule)}. Hit rates are history: the price is the test. Open a line in the Lab to price DraftKings' alt ladder (or type the price) and see the edge.</div>
         {rows.length === 0 ? (
           <div className="page"><div className="panel" style={{ padding: 24 }}><div className="note">{loadedGames === 0 ? "Load today's games to scan them." : "No lines pass this rule. Try a lower hit rate, a longer window or fewer conditions."}</div></div></div>
         ) : (
           <table className="tbl screen-tbl">
             <thead><tr>
-              <Th k="name" sort={sort} onSort={setSort}>Player</Th><th className="hide-s">Game</th><th className="hide-s">Pick</th>
+              <Th k="name" sort={sort} onSort={setSort}>Player</Th><th className="hide-s hide-t">Game</th><th className="hide-s">Pick</th>
               <Th k="rate" sort={sort} onSort={setSort} r>Hit</Th><Th k="real" sort={sort} onSort={setSort} r title="Shrunk toward his longer history; the range is in the tooltip">Realistic</Th>
-              <th className="r hide-s" title="The Board's line and DraftKings' price">Book</th>
+              <th className="r hide-s hide-t" title="The Board's line for this market">Book</th>
               {find ? <Th k="cushion" sort={sort} onSort={setSort} r className="hide-s" title="How far past the Board's line this line is (positive = tougher than the book's)">Vs book</Th> : null}
               {hasDefense ? <Th k="oppSoft" sort={sort} onSort={setSort} r className="hide-s" title="Tonight's opponent against his position for this market: 1st = allows the most">Opp D</Th> : null}
-              <Th k="edge" sort={sort} onSort={setSort} r className="hide-s" title="Realistic rate minus the price's break-even, when the Board prices this exact line">Edge</Th>
-              <th style={{ width: 88 }} />
+              <Th k="odds" sort={sort} onSort={setSort} r className="hide-s" title="DraftKings' price for this exact line: the Board's, an alt pull, or typed in the Lab">Price</Th>
+              <Th k="edge" sort={sort} onSort={setSort} r className="hide-s" title="Realistic rate minus the price's break-even">Edge</Th>
+              <th style={{ width: 112 }} />
             </tr></thead>
             <tbody>{sorted.slice(0, 400).map((r) => {
-              const tracked = r.entry ? trackedKeys.has(r.entry.id) : false;
+              const e = entryOf(r), tracked = e ? trackedKeys.has(e.id) : false;
               return (
                 <tr key={r.key}>
                   <td><button type="button" className="name trunc linkbtn" style={{ maxWidth: 160 }} onClick={() => onOpenLab(r, rule)} title="Open his ladder in the Trend Lab with this rule's sample">{r.name}</button>
-                    <div className="show-s sub"><b>{sideWord(r)}</b> {r.market}{r.oppMost != null ? <> · <span className={r.oppTier ? `opp-${r.oppTier}` : ""}>{r.opp} D {ordinal(r.oppMost)}</span></> : null}</div></td>
-                  <td className="hide-s"><GameTag sport={sportId} game={r.game} /></td>
+                    <div className="show-s sub"><b>{sideWord(r)}</b> {r.market}{r.oppMost != null ? <> · <span className={r.oppTier ? `opp-${r.oppTier}` : ""}>{r.opp} D {ordinal(r.oppMost)}</span></> : null}{r.odds != null ? <> · <span className="num">{fOdds(r.odds)}</span>{r.edge != null ? <> <span className={cx("num", tone(r.edge))}>{fSigned(r.edge)}</span></> : null}</> : null}</div></td>
+                  <td className="hide-s hide-t"><GameTag sport={sportId} game={r.game} /></td>
                   <td className="pick hide-s"><b>{sideWord(r)}</b> <span className="mid">{r.market}</span></td>
                   <td className="r num"><span className="mid">{r.hits}/{r.n}</span> {fPct(r.rate, 0)}</td>
                   <td className="r num" style={{ fontWeight: 640 }} title={r.range ? `Range ${fPct(r.range[0], 0)} to ${fPct(r.range[1], 0)}` : ""}>{fPct(r.real, 0)}</td>
-                  <td className="r num hide-s">{r.bookLine != null ? <>{yesNo(r.market) ? "" : lineStr(r.bookLine)} {r.entry ? <span className="mid">{fOdds(r.entry.odds)}</span> : null}</> : <span className="dim">–</span>}</td>
+                  <td className="r num hide-s hide-t">{r.bookLine != null ? (yesNo(r.market) ? "Yes" : lineStr(r.bookLine)) : <span className="dim">–</span>}</td>
                   {find ? <td className={cx("r num hide-s", r.cushion != null ? (r.cushion > 0 ? "pos" : r.cushion < 0 ? "neg" : "mid") : "dim")}>{r.cushion != null ? `${r.cushion > 0 ? "+" : ""}${Number(r.cushion.toFixed(1))}` : "–"}</td> : null}
                   {hasDefense ? <td className={cx("r num hide-s", r.oppTier ? `opp-${r.oppTier}` : "dim")} title={r.oppText}>{r.oppMost != null ? ordinal(r.oppMost) : "–"}</td> : null}
-                  <td className={cx("r num hide-s", r.edge != null ? tone(r.edge) : "dim")} style={{ fontWeight: 620 }}>{r.edge != null ? fSigned(r.edge) : "–"}</td>
+                  <td className="r num hide-s">{r.odds != null ? <>{fOdds(r.odds)}{r.price && SRC[r.price.src || ""] ? <div className="note">{SRC[r.price.src || ""]}</div> : null}</> : <span className="dim">–</span>}</td>
+                  <td className={cx("r num hide-s", r.edge != null ? tone(r.edge) : "dim")} style={{ fontWeight: 620 }} title={r.odds != null ? `At ${fOdds(r.odds)}` : "No price yet: open the Lab to price this line"}>{r.edge != null ? fSigned(r.edge) : "–"}</td>
                   <td className="r"><span className="row" style={{ gap: 4, justifyContent: "flex-end" }}>
-                    <Btn sm icon kind="ghost" aria-label="Open in the Trend Lab" title="Open in the Trend Lab" onClick={() => onOpenLab(r, rule)}><FlaskConical /></Btn>
-                    {r.entry ? <TrackBtn compact tracked={tracked} onTrack={() => onTrack(r.entry, note(r))} onUntrack={() => onUntrack(r.entry)} /> : null}
+                    <span className="hide-s"><Btn sm icon kind="ghost" aria-label="Open in the Trend Lab" title="Open in the Trend Lab" onClick={() => onOpenLab(r, rule)}><FlaskConical /></Btn></span>
+                    {e && onOptimize ? <Btn sm icon kind="ghost" aria-label="Add to the Picks optimizer" title={`Add to the Picks optimizer at the realistic rate (${fPct(r.real, 0)})`} onClick={() => onOptimize(e, r.real)}><Sparkles /></Btn> : null}
+                    {e ? <TrackBtn compact tracked={tracked} onTrack={() => onTrack(e, note(r))} onUntrack={() => onUntrack(e)} /> : null}
                   </span></td>
                 </tr>
               );

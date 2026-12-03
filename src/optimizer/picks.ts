@@ -30,6 +30,8 @@ export interface PoolPick extends PickInput {
   /** the board entry itself (without its model context), for tracking */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   raw: any;
+  /** sent from the Trend Lab: the reason (hits, sample, realistic rate). Tracked bets carry it as a trend pick. */
+  labNote?: string | null;
 }
 
 const num = (v: unknown) => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
@@ -53,15 +55,18 @@ export function toPick(sportId: string, e: any, game?: any): PoolPick | null {
     odds, book: String(e.book || "draftkings"), quoteAt: e.quoteAt || null, pricedAt: e.pricedAt || null,
     novig: novigMethod === "implied" ? null : num(e.novig), novigMethod: novigMethod === "one-sided" ? "one-sided" : "two-way",
     consensusP: num(e.fairP), consensusBooks: books(e.fairBookKeys),
-    boardP: e.modelP != null && e.modelP < 0.999 ? num(e.modelP) : null,
+    // a Trend Lab line off the Board: its modelP is the Lab's realistic rate, not the board model's
+    boardP: e.modelP != null && e.modelP < 0.999 && !offBoard(e) ? num(e.modelP) : null,
     boardLabel: [e.modelVersion, e.validation].filter(Boolean).join(", ") || "board model",
     live: !!((e.calc && e.calc.live) || (game && game.status === "LIVE")),
   };
   return {
     ...p, sportId, gameKey: `${sportId}:${p.gamePk}`, gameTimeIso: e.gameTimeIso || (game && game.gameTimeIso) || null, isLine,
-    name: String(e.name || ""), boardEv: num(e.ev), app: appProbability(p), raw: slim(e, p.live),
+    name: String(e.name || ""), boardEv: offBoard(e) ? null : num(e.ev), app: appProbability(p), raw: slim(e, p.live), labNote: e.labNote || null,
   };
 }
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const offBoard = (e: any) => String(e.id || "").endsWith("-lab");
 
 /** every priced play on today's pulled boards, all sports */
 export function boardPool(): PoolPick[] {
@@ -123,12 +128,20 @@ export function useCard(): Card { return useSyncExternalStore((f) => { subs.add(
 export function setSettings(patch: Partial<CardSettings>) { save({ ...card, settings: { ...card.settings, ...patch } }); }
 
 /** add a play; one pick per game (a second pick from the same game replaces the first) */
-export function addPick(p: PoolPick): { replaced: PoolPick | null; full: boolean } {
+export function addPick(p: PoolPick, myP: number | null = null): { replaced: PoolPick | null; full: boolean } {
   const same = card.picks.find((c) => c.gameKey === p.gameKey);
   if (!same && card.picks.length >= MAX_CARD) return { replaced: null, full: true };
-  const entry: CardPick = { sportId: p.sportId, id: p.id, gameKey: p.gameKey, snap: p, myP: null, addedAt: new Date().toISOString() };
+  const entry: CardPick = { sportId: p.sportId, id: p.id, gameKey: p.gameKey, snap: p, myP, addedAt: new Date().toISOString() };
   save({ ...card, picks: same ? card.picks.map((c) => (c === same ? entry : c)) : [...card.picks, entry] });
   return { replaced: same && same.id !== p.id ? same.snap : null, full: false };
+}
+/** a line from the Trend Lab or the screener: a Board play or a line priced off the Board (typed or an alt pull),
+    with the Lab's realistic rate as your % (change it on the card like any other) */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function addLabPick(sportId: string, e: any, myP: number | null, game?: any) {
+  const p = toPick(sportId, e, game);
+  if (!p) return null;
+  return { pick: p, already: card.picks.some((c) => c.sportId === sportId && c.id === p.id), ...addPick(p, myP != null && myP > 0 && myP < 1 ? myP : null) };
 }
 export function removePick(id: string) { save({ ...card, picks: card.picks.filter((c) => c.id !== id) }); }
 export function clearPicks() { save({ ...card, picks: [] }); }
@@ -138,13 +151,14 @@ export function setAllMyP(fn: (c: CardPick, live: PoolPick) => number | null, li
 }
 
 /** the card's picks matched to today's live boards: the latest price, or the saved snapshot flagged as gone */
-export interface ResolvedPick { card: CardPick; pick: PoolPick; onBoard: boolean; p: number | null; source: "mine" | "app" | "none" }
+export interface ResolvedPick { card: CardPick; pick: PoolPick; onBoard: boolean; lab: boolean; p: number | null; source: "mine" | "app" | "none" }
 export function resolveCard(c: Card, pool: PoolPick[]): ResolvedPick[] {
   const byId = new Map(pool.map((p) => [`${p.sportId}|${p.id}`, p]));
   return c.picks.map((cp) => {
     const live = byId.get(`${cp.sportId}|${cp.id}`);
-    const pick = live || cp.snap;
+    // a Board play sent from the Lab keeps the Lab's reason at its latest price
+    const pick = live ? (cp.snap.labNote ? { ...live, labNote: cp.snap.labNote } : live) : cp.snap;
     const p = cp.myP != null ? cp.myP : pick.app.p;
-    return { card: cp, pick, onBoard: !!live, p, source: cp.myP != null ? "mine" : pick.app.p != null ? "app" : "none" };
+    return { card: cp, pick, onBoard: !!live, lab: !live && offBoard(cp.snap), p, source: cp.myP != null ? "mine" : pick.app.p != null ? "app" : "none" };
   });
 }

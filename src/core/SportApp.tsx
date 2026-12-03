@@ -15,11 +15,13 @@ import { ScreenerView } from "./lab/ScreenerView";
 import { ruleFilter } from "./lab/screener";
 import { describeCell, inTier } from "./lab/dvp";
 import { DEFAULT_FILTER, filterGames, labGames, ladder, ladderLines, lineAtTarget } from "./lab/engine";
+import { altLines as altLinesOf, altMarketKey, fetchAlt, linePrice, saveAlt, usePrices } from "./lab/prices";
+import { MAX_CARD, addLabPick } from "../optimizer/picks";
 import { getBets, setBets, useBets } from "./betStore";
 import { linePatchesFromOdds } from "./bets";
 import { betFromEntry, clearBoard, getBoard, peekPullRequest, saveBoard, setLiveCredits, setSlate, takePullRequest } from "./live";
 import { clearBoardLog as wipeBoardLog, downloadBoardLogCsv, downloadSnapshotsCsv, settleBoardLog as gradeBoardLog } from "./boardlog";
-import { Badge, Banner, Btn, Empty, Expander, Field, MenuBtn, Panel, Pop, SearchField, Seg, Select, Switch, Team, TextIn, Th, confirmDialog, cx, fOdds, fSigned, fTime, readLS, toast, writeLS } from "../ui/kit";
+import { Badge, Banner, Btn, Empty, Expander, Field, MenuBtn, Panel, Pop, SearchField, Seg, Select, Switch, Team, TextIn, Th, confirmDialog, cx, fOdds, fPct, fSigned, fTime, readLS, toast, writeLS } from "../ui/kit";
 
 /* SportApp: the shared Edge Finder shell (Slate / Board / Trends / Players / Model).
    Tracked bets and their stats live in the hub (src/hub); this page tracks into the same shared store.
@@ -646,11 +648,12 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     if (!g || !d || !d.ready) return null;
     const t = sport.trendSubjects(g, d).find((x) => String(x.pid) === labOpen.pid);
     if (!t) return null;
-    return { name: t.player.name, pid: String(t.pid), pos: t.player.pos || null, game: `${g.away}@${g.home}`, gamePk: String(g.pk), opp: t.isHome ? g.away : g.home, isHome: t.isHome, props: t.props,
+    return { name: t.player.name, pid: String(t.pid), pos: t.player.pos || null, game: `${g.away}@${g.home}`, gamePk: String(g.pk), gameTimeIso: g.gameTimeIso || null, opp: t.isHome ? g.away : g.home, isHome: t.isHome, props: t.props,
       cur: (d.gamelogs && d.gamelogs[t.pid]) || [], prior: (d.priorGamelogs && d.priorGamelogs[t.pid]) || [] };
   }, [labOpen, games, detail, sport]);
   // the screener's players: every loaded game's trend subjects, with their game rows per market (built lazily)
   // and the Board's lines per market
+  const priceVer = usePrices();   // a typed price or an alt pull re-runs the screener
   const screenSubjects = useMemo(() => {
     if (!sport.lab || tab !== "trends") return [];
     const out = [];
@@ -662,13 +665,15 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
         const cur = (d.gamelogs && d.gamelogs[t.pid]) || [], prior = (d.priorGamelogs && d.priorGamelogs[t.pid]) || [];
         const gm = new Map(), bk = new Map();
         const mine = entries.filter((e) => String(e.playerId) === String(t.pid));
-        out.push({ pid: String(t.pid), name: t.player.name, game: `${g.away}@${g.home}`, gamePk: String(g.pk), opp: t.isHome ? g.away : g.home, isHome: t.isHome, pos: (t.player && t.player.pos) || null, props: t.props,
+        const pc = (m) => ({ sport: sport.id, date, pid: String(t.pid), name: t.player.name, gamePk: String(g.pk), market: m });
+        out.push({ pid: String(t.pid), name: t.player.name, game: `${g.away}@${g.home}`, gamePk: String(g.pk), gameTimeIso: g.gameTimeIso || null, opp: t.isHome ? g.away : g.home, isHome: t.isHome, pos: (t.player && t.player.pos) || null, props: t.props,
+          price: (m, side, line, be) => linePrice(pc(m), side, line, be), altLines: (m, side) => altLinesOf(pc(m), side),
           games: (m) => { if (!gm.has(m)) gm.set(m, labGames(cur, prior, sport.lab.value, m, sport.lab.meta)); return gm.get(m); },
           book: (m) => { if (!bk.has(m)) { const x = new Map(); for (const e of mine) if (e.type === m) { const l = Number(e.line); const o = x.get(l) || {}; o[e.side] = e; x.set(l, o); } bk.set(m, x); } return bk.get(m); } });
       }
     }
     return out;
-  }, [sport, tab, games, detail, boardEntries]);
+  }, [sport, tab, games, detail, boardEntries, date, priceVer]);
   const yesNoFn = useCallback((t) => !!(isYesNoType && isYesNoType(t)), [isYesNoType]);
   const screenDefense = useCallback((opp, pos, market) => defenseFor(opp, pos, market), [defenseFor]);
   const labEntries = useMemo(() => (labSubject ? boardEntries.filter((e) => String(e.playerId) === labSubject.pid && String(e.gamePk) === labSubject.gamePk) : []), [labSubject, boardEntries]);
@@ -748,10 +753,57 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   // Tagged as a trend pick, with the reason, so My stats can tell how trend picks do on their own.
   function trackLab(e, note) {
     if (myBets.some((b) => b.key === e.id)) return;
-    const rec = { ...recordFor(e), source: "trend", trendNote: note };
+    const rec = { ...recordFor(e), source: "trend", trendNote: note, priceSrc: e.priceSrc || "board" };
     setMyBets((p) => (p.some((b) => b.key === rec.key) ? p : [rec, ...p]));
     if (boardEntries.some((x) => x.id === e.id) && sport.storage.snapshots) void sport.storage.snapshots.recordBet(sport.id, e, rec.key, { date, at: rec.trackedAt });
     toast(`Tracked ${e.name} ${e.side === "under" ? "under" : "over"} ${e.line} ${e.type}.`);
+  }
+  /* ---- Trend Lab: DraftKings' alt ladder for one stat in one game, on demand (core/lab/prices.ts) ---- */
+  const [altBusy, setAltBusy] = useState(null);
+  const gameStarted = (g) => !g || g.status === "LIVE" || g.status === "FINAL" || (g.gameTimeIso && Date.parse(g.gameTimeIso) <= Date.now());
+  function labAlt(gamePk) {
+    const g = games.find((x) => String(x.pk) === String(gamePk));
+    const reason = date !== todayStr() ? "Alt lines can only be pulled for today's games. Type DraftKings' price to check one." : gameStarted(g) ? "This game has started, so alt lines aren't pulled. Type DraftKings' price to check one." : null;
+    return { has: (m) => !!altMarketKey(sport.config.TYPE_TO_MARKET, m) && !(isYesNoType && isYesNoType(m)), busy: altBusy, reason, pull: (m) => askAltPull(g, m) };
+  }
+  function askAltPull(g, market) {
+    const key = altMarketKey(sport.config.TYPE_TO_MARKET, market);
+    if (!g || !key || !sport.api.oddsSport) return;
+    confirmDialog({
+      title: `Price the ${market} alt ladder?`, confirm: "Pull alt lines",
+      body: `Pulls DraftKings' alternate ${market} lines for ${g.away} at ${g.home}, for every player in the game. About 1 odds credit (none if DraftKings hasn't posted them).${credits != null ? ` You have ${credits.toLocaleString()} left.` : ""}`,
+      onConfirm: () => { void pullAltLadder(g, market, key); },
+    });
+  }
+  async function pullAltLadder(g, market, key) {
+    if (fetchesRef.current >= ODDS_TESTING_LIMIT) { toast(`The limit of ${ODDS_TESTING_LIMIT} odds pulls per session was reached. Reload the page to reset it.`); return; }
+    setAltBusy(market);
+    try {
+      if (!eventsRef.current.events || eventsRef.current.date !== date) {
+        const ev = await fetchOddsEvents(); eventsRef.current = { date, events: ev.events }; if (ev.remaining != null) setCredits(ev.remaining);
+      }
+      const ev = matchEvent(eventsRef.current.events, g);
+      if (!ev) { toast(`No odds event matched ${g.away} at ${g.home}.`); return; }
+      const before = creditsRef.current;
+      const res = await fetchAlt(sport.api.oddsSport(), ev.id, key, date);
+      fetchesRef.current += 1;
+      let cost = "";
+      if (res.remaining != null) { setCredits(res.remaining); if (before != null) cost = ` Used ${Math.max(0, before - res.remaining)} credit${before - res.remaining === 1 ? "" : "s"}.`; creditsRef.current = res.remaining; }
+      saveAlt(sport.id, date, String(g.pk), market, res.pull);
+      const n = Object.keys(res.pull.players).length;
+      toast(n ? `DraftKings alt ${market} lines for ${n} player${n === 1 ? "" : "s"} in ${g.away} at ${g.home}.${cost}` : `DraftKings has no alt ${market} lines for ${g.away} at ${g.home} right now.${cost}`);
+    } catch (e) { toast(`The alt pull failed (${e.message}).`); }
+    finally { setAltBusy(null); }
+  }
+  // a Lab or screener line to the Picks optimizer, with the Lab's realistic rate as your %
+  function sendToOptimizer(e, myP) {
+    const g = games.find((x) => String(x.pk) === String(e.gamePk));
+    const r = addLabPick(sport.id, { ...e, gameTimeIso: e.gameTimeIso || (g && g.gameTimeIso) || null }, myP, g);
+    if (!r) { toast("That line has no price yet."); return; }
+    if (r.full) { toast(`The optimizer's card holds ${MAX_CARD} picks. Remove one there first.`); return; }
+    const what = `${e.name} ${e.side === "under" ? "under" : "over"} ${e.line} ${e.type}`;
+    const open = { label: "Open", fn: () => { window.location.hash = "#/optimizer"; } };
+    toast(r.replaced ? `Added ${what} to the optimizer at ${fPct(myP, 0)}, replacing ${r.replaced.name} (one pick per game).` : r.already ? `Updated ${what} on the optimizer's card (${fPct(myP, 0)}).` : `Added ${what} to the optimizer at ${fPct(myP, 0)}.`, null, open);
   }
   function addManualBet() {
     if (!draft || draft.odds === "") return;
@@ -1026,7 +1078,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
           {sport.lab ? <div className="bar tight"><Seg label="Trends view" value={trendsView} onChange={setTrendsView} options={[["players", "Player trends"], ["screener", "Screener"], ...(sport.dvp ? [["defense", "Defense vs position"]] : [])]} /></div> : null}
           {trendsView === "screener" && sport.lab ? <ScreenerView sportId={sport.id} markets={sport.config.TREND_PROPS || []} timeLabel={sport.lab.timeLabel} hasDefense={!!dvp}
             subjects={screenSubjects} loadedGames={gamesReady} totalGames={games.filter((g) => !g.manual).length} onLoadAll={() => loadTrendsForGames(games)} loadingAll={!!trendBulkLoading}
-            defense={screenDefense} yesNo={yesNoFn} trackedKeys={trackedKeys} onTrack={trackLab} onUntrack={untrackBet}
+            defense={screenDefense} yesNo={yesNoFn} trackedKeys={trackedKeys} onTrack={trackLab} onUntrack={untrackBet} onOptimize={sendToOptimizer}
             onOpenLab={(r, rule) => { const su = screenSubjects.find((x) => x.pid === r.pid && x.gamePk === r.gamePk); setLabOpen({ pk: String(r.gamePk), pid: String(r.pid), market: r.market, side: r.side, line: r.line, filter: ruleFilter(rule, su ? su.isHome : true) }); }} /> :
           trendsView === "defense" && sport.dvp ? <DvpView src={dvp} loading={dvpLoading || !dvpSrc} modeKey={dvpSeason ? dvpSeason.mode.key : dvpMode} onMode={setDvpMode} todayTeams={Object.fromEntries(games.flatMap((g) => [[g.home, `vs ${g.away}`], [g.away, `at ${g.home}`]]))} /> : <>
           <div className="bar">
@@ -1079,7 +1131,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
           </>}
           {labSubject ? <LabPanel key={`${labSubject.gamePk}-${labSubject.pid}-${JSON.stringify(labOpen.filter || {})}`} sportId={sport.id} date={date} lab={sport.lab} yesNo={(t) => !!(isYesNoType && isYesNoType(t))} subject={labSubject}
             init={{ market: labOpen.market, side: labOpen.side, line: labOpen.line, filter: labOpen.filter || null }} entries={labEntries} trackedKeys={trackedKeys}
-            defense={(m) => defenseFor(labSubject.opp, labSubject.pos, m)}
+            defense={(m) => defenseFor(labSubject.opp, labSubject.pos, m)} alt={labAlt(labSubject.gamePk)} onOptimize={sendToOptimizer}
             onTrack={trackLab} onUntrack={untrackBet} onProfile={() => { const n = labSubject.name, id = labSubject.pid; setLabOpen(null); goToAnalysis({ id, name: n }); }} onClose={() => setLabOpen(null)} /> : null}
         </div>
       )}

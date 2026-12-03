@@ -13,6 +13,10 @@ export function HubTop({ title, children = null }) {
 // sport selector options for the hub pages (parlays optional)
 export const SPORT_SEG = [["all", "All sports"], ...HUB_SPORTS.map((s) => [s.id, s.label])];
 export const BET_SEG = [...SPORT_SEG, ["parlays", "Parlays"]];
+/* Where a tracked bet came from (2026-12-03): a Trend Lab or screener pick (also when it went through the optimizer),
+   a Picks optimizer ticket, a manual entry, or a Board play. */
+export const BET_SOURCES = [["board", "Board"], ["trend", "Trend Lab"], ["optimizer", "Optimizer"], ["manual", "Manual"]];
+export const betSource = (b) => (b.source === "trend" ? "trend" : b.optGroup ? "optimizer" : b.book === "manual" || String(b.key || "").startsWith("m-") ? "manual" : "board");
 export const isSettled = (b) => b.status === "won" || b.status === "lost" || b.status === "push" || b.status === "void";
 export const betUnits = (b) => (b.units != null && b.units !== "" && !isNaN(b.units) ? Number(b.units) : 1);
 export const betNet = (b) => profitUnits(b.status, Number(b.odds), betUnits(b)) || 0;

@@ -224,6 +224,9 @@ export function linePatchesFromOdds(sport, bets, data, g, { at, closing }) {
     const p = parsed[b.book];
     const cur = matchCurrentOdds(b, p.rows, p.gl);
     if (cur != null) { updates[b.key] = { currentOdds: cur, oddsCheckedAt: at, lineMissing: false, closing: !!closing }; matched++; }
+    // a Trend Lab line off the Board (an alt line, or a typed price) usually isn't in the standard market a board
+    // pull reads, so not finding it there doesn't mean the line is gone: no "No line" flag, and no closing price
+    else if (String(b.key || "").endsWith("-lab")) continue;
     else { updates[b.key] = { oddsCheckedAt: at, currentOdds: null, lineMissing: true }; missed++; }
   }
   return { updates, matched, missed };

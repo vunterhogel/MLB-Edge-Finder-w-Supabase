@@ -11,6 +11,7 @@
 import { DEFAULT_FILTER, filterGames, hitRate, ladder, ladderLines, lineAtTarget, priceCheck, shrunkRate, wilson } from "./engine";
 import type { LabFilter, LabGame, Side } from "./engine";
 import type { OppTier } from "./dvp";
+import type { LinePrice } from "./prices";
 
 export interface ScreenRule {
   id: string; name: string;
@@ -28,7 +29,7 @@ export interface ScreenRule {
   minLine: number | null;                  // find mode: the line found must be at least this (over) / at most (under)
   minCushion: number | null;               // find mode: at least this far past the book line
   tonight: OppTier;                        // tonight's opponent, at his position for that market
-  needPrice: boolean;                      // only lines the Board has a price for
+  needPrice: boolean;                      // only lines with a DraftKings price (the Board's, an alt pull or typed in)
 }
 export const DEFAULT_RULE: ScreenRule = { id: "custom", name: "Custom rule", markets: [], side: "over", window: "cur", venue: "all", minMin: null, rest: "all", sampleTier: "all", minGames: 8, target: 0.8, measure: "rate", lineMode: "find", minLine: null, minCushion: null, tonight: "all", needPrice: false };
 
@@ -42,16 +43,20 @@ export const BUILT_IN_RULES: ScreenRule[] = [
 ];
 
 export interface ScreenSubject {
-  pid: string; name: string; game: string; gamePk: string; opp: string | null; isHome: boolean; pos: string | null;
+  pid: string; name: string; game: string; gamePk: string; opp: string | null; isHome: boolean; pos: string | null; gameTimeIso?: string | null;
   props: string[];
   games: (market: string) => LabGame[];                               // his game rows for that market, newest first
   book: (market: string) => Map<number, { over?: any; under?: any }>;  // the Board's lines for that market
+  // a line's DraftKings price: typed > the Board's play > an alt pull (core/lab/prices.ts). Without it, the Board only.
+  price?: (market: string, side: Side, line: number, boardEntry: any | null) => LinePrice;
+  altLines?: (market: string, side: Side) => number[];                // lines an alt pull priced (added to the ladder)
 }
 export interface ScreenDefense { inTier: (team: string | null, tier: OppTier) => boolean; most: number | null; tier: string | null; text: string }
 export interface ScreenRow {
   key: string; pid: string; name: string; game: string; gamePk: string; opp: string | null; market: string; side: Side; line: number;
   hits: number; n: number; rate: number | null; real: number | null; range: [number, number] | null; avg: number | null;
   bookLine: number | null; cushion: number | null; entry: any | null; odds: number | null; edge: number | null;
+  price: LinePrice | null; gameTimeIso: string | null;
   oppMost: number | null; oppTier: string | null; oppText: string;
 }
 
@@ -80,14 +85,19 @@ export function screen(subjects: ScreenSubject[], rule: ScreenRule, defense: (op
       const book = s.book(market), yn = yesNo(market);
       for (const side of sides) {
         if (yn && side === "under" && rule.lineMode === "find") continue;
-        const push = (line: number, hits: number, n: number, rate: number | null, real: number | null) => {
-          const b = book.get(line), entry = b ? b[side] || null : null;
+        // the row for a line, or null when the rule needs a price and there isn't one
+        const row = (line: number, hits: number, n: number, rate: number | null, real: number | null): ScreenRow | null => {
+          const b = book.get(line), be = b ? b[side] || null : null;
+          const p: LinePrice | null = s.price ? s.price(market, side, line, be) : be ? { odds: Number(be.odds), text: "", src: "board", fromBoard: be, at: null } : null;
+          const odds = p && p.odds != null ? p.odds : null;
+          if (rule.needPrice && odds == null) return null;
           const bookLines = [...book.keys()];
           const bookLine = bookLines.length ? bookLines.reduce((a, x) => (Math.abs(x - line) < Math.abs(a - line) ? x : a)) : null;
           const cushion = bookLine == null ? null : side === "under" ? bookLine - line : line - bookLine;
-          const odds = entry ? Number(entry.odds) : null, chk = priceCheck(real, odds);
-          out.push({ key: `${s.gamePk}|${s.pid}|${market}|${side}|${line}`, pid: s.pid, name: s.name, game: s.game, gamePk: s.gamePk, opp: s.opp, market, side, line, hits, n, rate, real, range: wilson(hits, n), avg,
-            bookLine, cushion, entry, odds, edge: chk ? chk.edge : null, oppMost: def ? def.most : null, oppTier: def ? def.tier : null, oppText: def ? def.text : "" });
+          const chk = priceCheck(real, odds);
+          return { key: `${s.gamePk}|${s.pid}|${market}|${side}|${line}`, pid: s.pid, name: s.name, game: s.game, gamePk: s.gamePk, opp: s.opp, market, side, line, hits, n, rate, real, range: wilson(hits, n), avg,
+            bookLine, cushion, entry: p && p.fromBoard ? p.fromBoard : null, odds, edge: chk ? chk.edge : null, price: p && p.odds != null ? p : null, gameTimeIso: s.gameTimeIso || null,
+            oppMost: def ? def.most : null, oppTier: def ? def.tier : null, oppText: def ? def.text : "" };
         };
         if (rule.lineMode === "book") {
           for (const line of book.keys()) {
@@ -96,17 +106,19 @@ export function screen(subjects: ScreenSubject[], rule: ScreenRule, defense: (op
             const h = hitRate(values, line, side), b = hitRate(base, line, side);
             const real = shrunkRate(h.hits, h.n, b.n >= 5 ? b.rate : null);
             if (((rule.measure === "real" ? real : h.rate) ?? -1) < rule.target - 1e-9) continue;
-            push(line, h.hits, h.n, h.rate, real);
+            const x = row(line, h.hits, h.n, h.rate, real);
+            if (x) out.push(x);
           }
         } else {
-          const lines = yn ? [0.5] : ladderLines(base, [...book.keys()]);
-          const r = lineAtTarget(ladder(values, base, side, lines), rule.target, side, rule.measure);
+          const lines = yn ? [0.5] : ladderLines(base, [...book.keys(), ...(s.altLines ? s.altLines(market, side) : [])]);
+          const rungs = ladder(values, base, side, lines);
+          // "priced lines only": the toughest PRICED line that still clears the bar
+          const r = lineAtTarget(rule.needPrice ? rungs.filter((x) => row(x.line, x.hits, x.n, x.rate, x.real)) : rungs, rule.target, side, rule.measure);
           if (!r) continue;
           if (rule.minLine != null && (side === "under" ? r.line > rule.minLine : r.line < rule.minLine)) continue;
-          if (rule.needPrice && !(book.get(r.line) && book.get(r.line)![side])) continue;
-          push(r.line, r.hits, r.n, r.rate, r.real);
-          const last = out[out.length - 1];
-          if (rule.minCushion != null && (last.cushion == null || last.cushion < rule.minCushion)) out.pop();
+          const x = row(r.line, r.hits, r.n, r.rate, r.real);
+          if (!x || (rule.minCushion != null && (x.cushion == null || x.cushion < rule.minCushion))) continue;
+          out.push(x);
         }
       }
     }
@@ -125,6 +137,7 @@ export function describeRule(r: ScreenRule): string {
   if (r.tonight !== "all") parts.push(`tonight vs ${tier(r.tonight)}`);
   if (r.minLine != null && r.lineMode === "find") parts.push(`line ${r.side === "under" ? "at most" : "at least"} ${r.minLine}`);
   if (r.minCushion != null && r.lineMode === "find") parts.push(`${r.minCushion}+ past the book line`);
+  if (r.needPrice) parts.push("priced lines only");
   if (r.markets.length) parts.push(r.markets.length <= 2 ? r.markets.join(", ") : `${r.markets.length} markets`);
   return parts.join("; ");
 }

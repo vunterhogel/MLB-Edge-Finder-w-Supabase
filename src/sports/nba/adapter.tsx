@@ -2,7 +2,7 @@
    The projection model is the existing NBA engine, moved unchanged except for the fixes noted in
    engine.ts / data.ts (3PM parsing, preseason rows, season-boundary logs, OT ties, DNP settling). */
 import { loadNbaMatchupData, nbaMatchupInputs, nbaRoleInputs } from "./matchups";
-import { ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, HOME_COURT_MULT, LG_PACE, LG_PPG, ODDS_SPORT, ODDS_TESTING_LIMIT, SIGNAL_RULES, isLineType, isYesNoType, matchesQuery } from "./config";
+import { ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, HOME_COURT_MULT, LG_PACE, LG_PPG, ODDS_SPORT, ODDS_TESTING_LIMIT, SIGNAL_RULES, isLineType, isYesNoType, matchesQuery, TYPE_TO_MARKET } from "./config";
 import { actualFor, buildGameLineEntries, buildPlayerLog, buildTrendCard, needsPrior2, computeRest, espnIdForTeamName, fetchDepthChart, fetchEventOdds, fetchGameSummary, fetchOddsEvents, fetchRoster, fetchSchedule, fetchSeasonRows, fetchStandings, fetchTeamSchedule, fetchTeamStats, matchCurrentOdds, matchEvent, nbaSeasonFor, parseEventOdds, parseGameOdds, playerTeam, searchPlayers as espnSearch, gradeLine, trendValueForGame } from "./data";
 import { CALIB_KEEP, MODEL_VERSION, ONE_SIDED_GAMMA, calculateInjuryAvailability, evalBet, gameProbs, playerRoleRates, posGroup, projectPlayer } from "./engine";
 import { clamp, gradeBet } from "../../core/math";
@@ -374,10 +374,10 @@ const NBA = {
       slateSub: "rest · blowout risk · injuries · usage",
     },
   },
-  config: { ALL_PROPS: ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, ODDS_TESTING_LIMIT, isLineType, isYesNoType, matchesQuery, STAT_ORDER, TREND_PROPS, SIGNAL_RULES },
+  config: { TYPE_TO_MARKET, ALL_PROPS: ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, ODDS_TESTING_LIMIT, isLineType, isYesNoType, matchesQuery, STAT_ORDER, TREND_PROPS, SIGNAL_RULES },
   storage, policy,
   api: {
-    fetchSchedule, fetchOddsEvents: () => fetchOddsEvents(ODDS_SPORT), fetchEventOdds: (id, book) => fetchEventOdds(ODDS_SPORT, id, book), matchEvent,
+    fetchSchedule, fetchOddsEvents: () => fetchOddsEvents(ODDS_SPORT), oddsSport: () => ODDS_SPORT, fetchEventOdds: (id, book) => fetchEventOdds(ODDS_SPORT, id, book), matchEvent,
     oddsDebug: (data, bookKey) => {
       const bms = data.bookmakers || []; const bm = bms.find((b) => b.key === bookKey);
       const mk = bm && (bm.markets || []).find((m) => m.key === "player_double_double");

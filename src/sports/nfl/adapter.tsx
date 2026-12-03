@@ -2,7 +2,7 @@
    The projection model is the old NFL page's engine, moved without changing a number (nfl-v2).
    Everything else (navigation by date, tracking, settlement, stats, persistence) is the MLB shell's. */
 import { loadMatchupData, matchupInputs } from "./matchups";
-import { ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, HOME_FIELD_MULT, LG_PPG, ODDS_SPORT, ODDS_SPORT_PRESEASON, ODDS_TESTING_LIMIT, STADIUMS, SIGNAL_RULES, isLineType, matchesQuery } from "./config";
+import { ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, HOME_FIELD_MULT, LG_PPG, ODDS_SPORT, ODDS_SPORT_PRESEASON, ODDS_TESTING_LIMIT, STADIUMS, SIGNAL_RULES, isLineType, matchesQuery, TYPE_TO_MARKET } from "./config";
 import { GAMELOG_ROWS, ESPN_WEB, TREND_PROPS, actualFor, buildGameLineEntries, buildTrendCard, fetchAthleteGamelog, fetchDepthChart, fetchEventOdds, fetchGameSummary, fetchLongCmpForEventTrySeasons, fetchOddsEvents, fetchRoster, fetchScheduleByDate, fetchStandings, fetchTeamStats, fetchWeather, gradeLine, jget, matchCurrentOdds, matchEvent, normName, parseEventOdds, parseGameOdds, searchPlayers, trendValueForGame } from "./data";
 import { CALIB_KEEP, MODEL_VERSION, ONE_SIDED_GAMMA, SHADOW_KEEP, SHADOW_KEEP_DEFAULT, SHADOW_LABEL, propPlayFactor, evalBet, gameProbs, projectProp } from "./engine";
 import { analysisCtx, featuredFromRosterAndDepth, playerCtx, posKey, propsForKind, propsForPos, rosterSpot } from "./context";
@@ -336,11 +336,11 @@ const NFL = {
       slateSub: "game script · weather · injuries · depth",
     },
   },
-  config: { ALL_PROPS: ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, ODDS_TESTING_LIMIT, isLineType, matchesQuery, STAT_ORDER: CATEGORY_ORDER, TREND_PROPS, SIGNAL_RULES },
+  config: { TYPE_TO_MARKET, ALL_PROPS: ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, ODDS_TESTING_LIMIT, isLineType, matchesQuery, STAT_ORDER: CATEGORY_ORDER, TREND_PROPS, SIGNAL_RULES },
   storage, policy,
   api: {
     fetchSchedule: fetchScheduleForDate,
-    fetchOddsEvents: () => fetchOddsEvents(currentSportKey),
+    fetchOddsEvents: () => fetchOddsEvents(currentSportKey), oddsSport: () => currentSportKey,
     fetchEventOdds: (id, books) => fetchEventOdds(currentSportKey, id, books),
     matchEvent,
     oddsDebug: (data, bookKey) => {

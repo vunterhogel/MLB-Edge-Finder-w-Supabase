@@ -44,10 +44,11 @@ export function setNavMin(v) { chrome.navMin = v; writeLS("ef_nav_min_v1", v); b
 export function setNavOpen(v) { chrome.navOpen = v; bump(); }
 let toastId = 0;
 // toast("Tracked 12 plays") or toast("Removed bet", undoFn)
-export function toast(text, undo = null) {
+// action: { label, fn }, a link-style button (e.g. "Open the optimizer")
+export function toast(text, undo = null, action = null) {
   const id = ++toastId;
-  chrome.toasts = [...chrome.toasts, { id, text, undo }]; bump();
-  setTimeout(() => dismissToast(id), undo ? 7000 : 3600);
+  chrome.toasts = [...chrome.toasts, { id, text, undo, action }]; bump();
+  setTimeout(() => dismissToast(id), undo || action ? 7000 : 3600);
 }
 export function dismissToast(id) { if (!chrome.toasts.some((t) => t.id === id)) return; chrome.toasts = chrome.toasts.filter((t) => t.id !== id); bump(); }
 // in-app replacement for window.confirm: confirmDialog({ title, body, confirm, danger, onConfirm })
@@ -64,6 +65,7 @@ export function Toasts() {
         <div className="toast" key={t.id}>
           <span className="grow">{t.text}</span>
           {t.undo ? <button type="button" onClick={() => { t.undo(); dismissToast(t.id); }}>Undo</button> : null}
+          {t.action ? <button type="button" onClick={() => { t.action.fn(); dismissToast(t.id); }}>{t.action.label}</button> : null}
           <button type="button" className="dim" aria-label="Dismiss" onClick={() => dismissToast(t.id)} style={{ color: "var(--ink-3)" }}><X size={14} /></button>
         </div>
       ))}

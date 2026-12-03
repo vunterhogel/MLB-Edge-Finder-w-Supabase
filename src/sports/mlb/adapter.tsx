@@ -1,7 +1,7 @@
 /* MLB sport adapter: everything the shared SportApp shell needs that is genuinely baseball-specific.
    Bodies below are moved verbatim from the original App.tsx (only their location changed), so MLB
    behaves exactly as before. Other sports implement the same shape (see core/sport.ts). */
-import { ALL_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, HITTER_PROPS, LG_KRATE, LG_RPG, ODDS_TESTING_LIMIT, PARKS, PITCHER_PROPS, SIGNAL_RULES, isLineType, matchesQuery } from "./config";
+import { ALL_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, HITTER_PROPS, LG_KRATE, LG_RPG, ODDS_SPORT, ODDS_TESTING_LIMIT, PARKS, PITCHER_PROPS, SIGNAL_RULES, isLineType, matchesQuery, TYPE_TO_MARKET } from "./config";
 import { TREND_PROPS, attachPitcherHr9FromStatsApi, buildGameLineEntries, buildTrendCard, emptyStatcast, expectedStartIP, fetchBvP, fetchEventOdds, fetchGameResult, fetchGameStatcast, fetchHands, fetchHitterLog, fetchHitterSeason, fetchHitterSplits, fetchHitterStatcastLeaderboards, fetchLiveBox, fetchOddsEvents, fetchPitcherLog, fetchPitcherSeason, fetchPlayerAnalysisProfile, fetchPlayerGameLogs, fetchPlayerSeasonStatcast, fetchSchedule, fetchTeamRPG, fetchWeather, matchCurrentOdds, matchEvent, oddsDebug, parseEventOdds, parseGameOdds, resolveHitterSeasonStatcast, searchPlayers, statcastCoverageSummary } from "./data";
 import { MODEL_VERSION, POSTSEASON, calculatePlatoonAdjustment, calculateOppPitchingAdjustment, evalBet, gameFractionRemaining, gameProbs, projectProp } from "./engine";
 import { clamp } from "../../core/math";
@@ -262,9 +262,9 @@ const MLB = {
       slateSub: "matchup · park · weather · BvP",
     },
   },
-  config: { ALL_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, ODDS_TESTING_LIMIT, isLineType, matchesQuery, STAT_ORDER: CATEGORY_ORDER, TREND_PROPS, SIGNAL_RULES },
+  config: { TYPE_TO_MARKET, ALL_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, ODDS_TESTING_LIMIT, isLineType, matchesQuery, STAT_ORDER: CATEGORY_ORDER, TREND_PROPS, SIGNAL_RULES },
   storage, policy,
-  api: { fetchSchedule, fetchOddsEvents, fetchEventOdds, matchEvent, oddsDebug, parseEventOdds, parseGameOdds, matchCurrentOdds, buildGameLineEntries, fetchGameResult, searchPlayers, fetchPlayerAnalysisProfile, findPlayerInSlate, buildTrendCard },
+  api: { oddsSport: () => ODDS_SPORT, fetchSchedule, fetchOddsEvents, fetchEventOdds, matchEvent, oddsDebug, parseEventOdds, parseGameOdds, matchCurrentOdds, buildGameLineEntries, fetchGameResult, searchPlayers, fetchPlayerAnalysisProfile, findPlayerInSlate, buildTrendCard },
   model: { projectProp },
   lab: { value: trendValueForGame, meta: labMeta, timeLabel: "plate appearances" },
   loadGameDetail, buildPropEntries, analysisCtx, trendSubjects, propsForKind,

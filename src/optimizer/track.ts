@@ -24,7 +24,8 @@ export function trackTickets(tickets: Ticket[], legs: Map<string, TrackLeg>, dat
       const l = legs.get(t.legIds[0]!)!;
       const hs = HUB_SPORTS.find((s) => s.id === l.pick.sportId)!;
       const e = l.pick.raw;
-      const rec = { ...betFromEntry(e, date, t.stake, suggestedUnits(e.modelP, Number(e.odds)), l.pick.live), optP: l.p, optSource: l.source, optGroup: group };
+      const rec = { ...betFromEntry(e, date, t.stake, suggestedUnits(e.modelP, Number(e.odds)), l.pick.live), optP: l.p, optSource: l.source, optGroup: group,
+        ...(l.pick.labNote ? { source: "trend", trendNote: l.pick.labNote } : {}) };
       if (getBets(hs.sport).some((b: { key: string }) => b.key === rec.key)) { out.skipped++; continue; }
       setSportBets(hs.id, (prev: { key: string }[]) => (prev.some((b) => b.key === rec.key) ? prev : [rec, ...prev]));
       if (hs.sport.storage.snapshots) void hs.sport.storage.snapshots.recordBet(hs.id, e, rec.key, { date, at });
@@ -33,7 +34,8 @@ export function trackTickets(tickets: Ticket[], legs: Map<string, TrackLeg>, dat
     }
     const pl = t.legIds.map((id) => {
       const l = legs.get(id)!;
-      return { ...makeLeg(l.pick.sportId, { ...l.pick.raw, source: "optimizer", date, loggedAt: at, modelP: l.p, gameTimeIso: l.pick.gameTimeIso }), optSource: l.source, optGroup: group };
+      return { ...makeLeg(l.pick.sportId, { ...l.pick.raw, source: "optimizer", date, loggedAt: at, modelP: l.p, gameTimeIso: l.pick.gameTimeIso }), optSource: l.source, optGroup: group,
+        ...(l.pick.labNote ? { trendNote: l.pick.labNote } : {}) };
     });
     trackParlay({ legs: pl, ...combineLegs(pl) }, t.stake);
     out.parlays++; out.units += t.stake;

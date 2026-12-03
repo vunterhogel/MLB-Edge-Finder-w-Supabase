@@ -293,6 +293,10 @@ button.name:hover { color: var(--accent); text-decoration: underline; text-under
 .lab-ladder { border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
 .lab-ladder .tbl td:first-child, .lab-ladder .tbl th:first-child { padding-left: 12px; }
 .lab-price { width: 74px; height: 28px; padding: 0 8px; text-align: right; font-size: 13px; }
+.lab-price.alt { color: var(--accent); }
+.lab-sel { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.lab-altbar { display: flex; align-items: center; gap: 10px; }
+.lab-altbar .note { min-width: 0; }
 .lab-rate { display: inline-block; width: 40px; height: 5px; border-radius: 3px; background: var(--line-2); margin-right: 8px; vertical-align: middle; overflow: hidden; }
 .lab-rate > span { display: block; height: 100%; background: var(--accent); }
 .clickrow { cursor: pointer; }

@@ -280,7 +280,8 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
   }
   const eng = (id: string): Engine | null => (current ? current.engine[id] || null : null);
   const hOf = (e: Engine | null) => (e && e.ok ? e.h : null);
-  const stale = resolved.filter((r) => { const f = fresh.byId.get(r.pick.id); return f && (f.status === "stale" || f.status === "missing"); });
+  // a Trend Lab line off the Board isn't refreshed by a board pull, so it isn't counted here (its badge shows its age)
+  const stale = resolved.filter((r) => { const f = fresh.byId.get(r.pick.id); return !r.lab && f && (f.status === "stale" || f.status === "missing"); });
   const needP = resolved.filter((r) => r.p == null);
   const startedRows = resolved.filter((r) => startedPick(r.pick));
   const compare = current ? [{ ...current.result.recommended, label: rec && rec.metrics.stake > 0 ? "Recommended" : "Bet nothing" }, ...current.result.references] : [];
@@ -316,6 +317,7 @@ export default function Optimizer({ active = true, navigate = null }: { active?:
                           <span className="mid" style={{ display: "inline-block", verticalAlign: "-3px", marginRight: 6 }} title={SPORT_LABELS[p.sportId]}><SportIcon sport={p.sportId} size={15} /></span>
                           <span className="name trunc" style={{ maxWidth: 150, display: "inline-block", verticalAlign: "bottom" }}>{who(p)}</span> <b>{pickText(p)}</b> <span className="mid hide-s">{p.market}</span>
                           {" "}{started ? <Badge kind="live" title="This game has started. It is left out of the optimizer.">Started</Badge>
+                            : r.lab ? <Badge kind="accent" title={`From the Trend Lab: ${p.labNote || ""}. An alt line off the Board, at the DraftKings price ${p.pricedAt ? `from ${fTime(p.pricedAt)}` : "you typed"}. A board refresh doesn't update it: check the price in the DK app.`}>Trend Lab{f && f.ageMs != null && f.ageMs > 30 * 60e3 ? `, ${age(f.ageMs)} old` : ""}</Badge>
                             : !r.onBoard ? <Badge kind="warn" title="This play is no longer on today's board (line moved or odds cleared). Its last price is used.">Not on board</Badge>
                             : f && (f.status === "stale" || f.status === "missing") ? <Badge kind="warn" title={`Priced ${age(f.ageMs)} ago. Re-pull before betting.`}>{age(f.ageMs)} old</Badge> : null}
                           {p.book !== "draftkings" ? <> <Badge title="Priced at another book: straights only, never in a DK parlay">{bookName(p.book)}</Badge></> : null}

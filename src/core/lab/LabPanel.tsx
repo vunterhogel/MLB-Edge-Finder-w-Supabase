@@ -1,28 +1,27 @@
 /* Trend Lab: one player's ladder for one market (2026-12-02). Opens over the Trends list from any row.
    Every line from low to high: how often he cleared it in the games the filters pick, a realistic rate (shrunk
    toward his longer history) with its range, and, when a price is typed in or the Board has one, whether that
-   price leaves room. Nothing here spends odds credits: prices are typed in, or come from the Board's pull. */
+   price leaves room. Prices are typed in, come from the Board's pull, or from an on-demand pull of DraftKings'
+   alternate lines for this stat in this game (core/lab/prices.ts; about 1 credit, only when you press it). */
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Plus, RotateCcw, SlidersHorizontal, UserRound, X } from "lucide-react";
-import { Badge, Btn, Field, GameTag, Pop, Seg, Select, Switch, TextIn, cx, fOdds, fPct, fSigned, readLS, tone, writeLS } from "../../ui/kit";
+import { Check, Download, Plus, RotateCcw, SlidersHorizontal, Sparkles, UserRound, X } from "lucide-react";
+import { Badge, Btn, Field, GameTag, Pop, Seg, Select, Switch, TextIn, cx, fOdds, fPct, fSigned, fTime, readLS, tone, writeLS } from "../../ui/kit";
 import { OPP_TIERS } from "./dvp";
-import { DEFAULT_FILTER, clears, describeFilter, fairAmerican, filterGames, labGames, ladder, ladderLines, lineAtTarget, parseOdds, priceCheck } from "./engine";
+import { DEFAULT_FILTER, clears, describeFilter, fairAmerican, filterGames, labGames, ladder, ladderLines, lineAtTarget, priceCheck } from "./engine";
 import type { LabFilter, Side } from "./engine";
+import { altLines, getAlt, labEntry, linePrice, prunePrices, setTyped, typedKey, usePrices } from "./prices";
+import type { LinePrice } from "./prices";
 
-const LS_FILTER = "ef_lab_filter_v1", LS_TARGET = "ef_lab_target_v1", LS_PRICES = "ef_lab_prices_v1";
+const LS_FILTER = "ef_lab_filter_v1", LS_TARGET = "ef_lab_target_v1";
 export const readTarget = (): number => { const t = Number(readLS(LS_TARGET, 0.8)); return t > 0 && t < 1 ? t : 0.8; };
 const median = (xs: number[]) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const f1 = (x: number | null) => (x == null || isNaN(x) ? "–" : Number(x).toFixed(1));
 const lineStr = (l: number) => String(Number(l.toFixed(1)));
-// prices typed in are kept for the day, per player, market, side and line
-const priceKey = (sport: string, pid: string, market: string, side: Side, line: number, date: string) => `${sport}|${pid}|${market}|${side}|${line}|${date}`;
-function prunePrices(all: Record<string, string>, today: string) {
-  const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(all || {})) if (k.endsWith(`|${today}`)) out[k] = v;
-  return out;
-}
+const SRC_WORD: Record<string, string> = { typed: "typed in", board: "the Board's line", alt: "DK alt pull" };
 
-export interface LabSubject { name: string; pid: string; pos?: string | null; game: string; gamePk: string; opp: string | null; isHome: boolean; props: string[]; cur: unknown[]; prior: unknown[] }
+export interface LabSubject { name: string; pid: string; pos?: string | null; game: string; gamePk: string; gameTimeIso?: string | null; opp: string | null; isHome: boolean; props: string[]; cur: unknown[]; prior: unknown[] }
+/** on-demand alt pricing, from the sport page: which markets have an alt ladder, the pull itself, and whether it can run */
+export interface LabAlt { has: (market: string) => boolean; pull: (market: string) => void; busy: string | null; reason: string | null }
 interface Props {
   sportId: string; date: string;
   lab: { value: (row: any, market: string) => number | null; meta: (row: any) => any; timeLabel: string };
@@ -36,9 +35,11 @@ interface Props {
   onClose: () => void;
   // where tonight's opponent ranks against his position for a market (core/lab/dvp.ts via SportApp), or null
   defense?: (market: string) => { n: number; most: number | null; cell: any; text: string; posLabel: string; statLabel: string; inTier: (team: string | null, tier: any) => boolean } | null;
+  alt?: LabAlt | null;
+  onOptimize?: ((entry: any, myP: number | null) => void) | null;
 }
 
-export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, trackedKeys, onTrack, onUntrack, onProfile, onClose, defense }: Props) {
+export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, trackedKeys, onTrack, onUntrack, onProfile, onClose, defense, alt = null, onOptimize = null }: Props) {
   const [market, setMarket] = useState(init.market);
   const [side, setSide] = useState<Side>(init.side);
   const [line, setLine] = useState<number | null>(init.line);
@@ -46,12 +47,12 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
   const [f, setF] = useState<LabFilter>(() => ({ ...DEFAULT_FILTER, ...(init.filter || readLS(LS_FILTER, {})), opp: null }));
   const [vsOpp, setVsOpp] = useState(false);
   const [target, setTargetState] = useState(readTarget);
-  const [prices, setPrices] = useState<Record<string, string>>(() => prunePrices(readLS(LS_PRICES, {}), date));
+  const priceVer = usePrices();
+  useEffect(() => { prunePrices(date); }, [date]);
   const [custom, setCustom] = useState("");
   const selRef = useRef<HTMLTableRowElement | null>(null);
   const setFilter = (patch: Partial<LabFilter>) => setF((p) => { const n = { ...p, ...patch }; const { opp: _o, ...keep } = n; writeLS(LS_FILTER, keep); return n; });
   const setTarget = (t: number) => { setTargetState(t); writeLS(LS_TARGET, t); };
-  const setPrice = (k: string, v: string) => setPrices((p) => { const n = { ...p, [k]: v }; if (!v) delete n[k]; writeLS(LS_PRICES, n); return n; });
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".pop")) onClose(); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [onClose]);
 
   const yn = yesNo(market);
@@ -69,7 +70,10 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
     return m;
   }, [entries, market]);
   const customLine = Number(custom);
-  const lines = useMemo(() => (yn ? [0.5] : ladderLines(base.length ? base : values, [...book.keys(), ...(line != null ? [line] : []), ...(custom && isFinite(customLine) ? [customLine] : [])])), [base.join(), values.join(), book, line, custom, yn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx = { sport: sportId, date, pid: subject.pid, name: subject.name, gamePk: subject.gamePk, market };
+  const pulled = getAlt(sportId, date, subject.gamePk, market);
+  const altL = useMemo(() => (yn ? [] : altLines(ctx, side)), [priceVer, market, side, yn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => (yn ? [0.5] : ladderLines(base.length ? base : values, [...book.keys(), ...altL, ...(line != null ? [line] : []), ...(custom && isFinite(customLine) ? [customLine] : [])])), [base.join(), values.join(), book, altL, line, custom, yn]); // eslint-disable-line react-hooks/exhaustive-deps
   const rungs = useMemo(() => ladder(values, base, side, lines), [values.join(), base.join(), side, lines]); // eslint-disable-line react-hooks/exhaustive-deps
   const atTarget = lineAtTarget(rungs, target, side);
   const bookLine = book.size ? [...book.keys()].sort((a, b) => Math.abs(a - (line ?? a)) - Math.abs(b - (line ?? b)))[0] : null;
@@ -84,10 +88,11 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
     });
     if (!keep.size && rungs.length) { const mid = rungs.findIndex((r) => (r.rate ?? 0) < 1); keep.add(rungs[Math.max(0, mid === -1 ? rungs.length - 1 : mid)].line); }
     for (const l of book.keys()) keep.add(l);
+    for (const l of altL) keep.add(l);   // every line DraftKings priced in the alt pull
     if (sel != null) keep.add(sel);
     if (atTarget) keep.add(atTarget.line);
     return rungs.filter((r) => keep.has(r.line));
-  }, [rungs, book, sel, atTarget]);
+  }, [rungs, book, altL, sel, atTarget]);
   // keep the selected row in view inside the drawer (scrolling only the drawer, never the page behind it)
   const firstRun = useRef(true);
   useEffect(() => {
@@ -105,22 +110,17 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
   const tierOn = !!(f.oppTier && f.oppTier !== "all");
   const priorMissing = !subject.prior || !subject.prior.length;
 
-  function priceFor(l: number): { text: string; odds: number | null; fromBoard: any } {
-    const k = priceKey(sportId, subject.pid, market, side, l, date), typed = prices[k];
-    const be = book.get(l) && book.get(l)![side];
-    if (typed != null && typed !== "") return { text: typed, odds: parseOdds(typed), fromBoard: be && parseOdds(typed) === Number(be.odds) ? be : null };
-    return be ? { text: fOdds(be.odds), odds: Number(be.odds), fromBoard: be } : { text: "", odds: null, fromBoard: null };
-  }
-  function track(l: number) {
+  const priceFor = (l: number): LinePrice => linePrice(ctx, side, l, (book.get(l) && book.get(l)![side]) || null);
+  // the entry to track or send to the optimizer: the Board's own play when the price is the Board's, otherwise a
+  // line off the Board at the typed or alt-pulled price. Either way it carries the reason.
+  function entryFor(l: number) {
     const r = rungs.find((x) => x.line === l), p = priceFor(l);
-    if (!r || p.odds == null) return;
+    if (!r || p.odds == null) return null;
     const note = `${r.hits}/${r.n} (${desc}), realistic ${fPct(r.real, 0)}`;
-    const e = p.fromBoard || {
-      id: `${subject.gamePk}-${subject.pid}-${market}-${lineStr(l)}-${side}-lab`, gamePk: subject.gamePk, game: subject.game, playerId: subject.pid, name: subject.name,
-      type: market, line: lineStr(l), side, odds: p.odds, book: "draftkings", modelP: r.real, rawModelP: null, novig: null, proj: avg, ev: priceCheck(r.real, p.odds)?.ev ?? null,
-    };
-    onTrack(e, note);
+    return { e: p.fromBoard ? { ...p.fromBoard, labNote: note, priceSrc: "board" } : labEntry({ ...subject, gameTimeIso: subject.gameTimeIso || null }, market, side, l, p.odds, r.real, avg, p, note), note, real: r.real };
   }
+  function track(l: number) { const x = entryFor(l); if (x) onTrack(x.e, x.note); }
+  function optimize(l: number) { const x = entryFor(l); if (x && onOptimize) onOptimize(x.e, x.real); }
   const keyFor = (l: number) => { const p = priceFor(l); return p.fromBoard ? p.fromBoard.id : `${subject.gamePk}-${subject.pid}-${market}-${lineStr(l)}-${side}-lab`; };
 
   return (
@@ -172,28 +172,53 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
 
           {values.length ? <LabChart games={sample} line={sel} side={side} lines={lines} onLine={(l) => { setLine(l); setCustom(""); }} /> : null}
 
+          {selRung ? (() => {
+            const p = priceFor(selRung.line), chk = priceCheck(selRung.real, p.odds), tracked = trackedKeys.has(keyFor(selRung.line));
+            return (
+              <div className="lab-sel">
+                <span className="grow" style={{ minWidth: 0 }}><b className="num">{yn ? sideWord(side) : `${sideWord(side)} ${lineStr(selRung.line)}`}</b>{" "}
+                  {p.odds != null ? <><span className="num">at <b>{fOdds(p.odds)}</b></span> <span className="note">({SRC_WORD[p.src || ""] || ""}{p.src === "alt" && p.at ? ` ${fTime(p.at)}` : ""})</span>{chk && chk.edge != null ? <>, edge <b className={cx("num", tone(chk.edge))}>{fSigned(chk.edge)}</b></> : null}</>
+                    : <span className="note">no price yet. Type DraftKings' price in the ladder{alt && alt.has(market) && !alt.reason ? ", or price the ladder" : ""}.</span>}</span>
+                {p.odds != null ? <span className="row" style={{ gap: 6 }}>
+                  <Btn sm on={tracked} onClick={() => (tracked ? onUntrack({ id: keyFor(selRung.line) }) : track(selRung.line))} title={tracked ? "Tracked in My bets (click to remove)" : "Track this line in My bets"}>{tracked ? <Check /> : <Plus />}{tracked ? "Tracked" : "Track"}</Btn>
+                  {onOptimize ? <Btn sm onClick={() => optimize(selRung.line)} title={`Add to the Picks optimizer's card with the realistic rate (${fPct(selRung.real, 0)}) as your %`}><Sparkles /><span className="hide-s">Add to optimizer</span><span className="show-s">Optimizer</span></Btn> : null}
+                </span> : null}
+              </div>
+            );
+          })() : null}
+
+          {!yn && alt ? (
+            <div className="lab-altbar">
+              <span className="note grow">{alt.has(market)
+                ? pulled ? (altL.length ? `DraftKings alt lines for him from ${fTime(pulled.at)}: ${altL.length} ${side === "under" ? "under" : "over"} line${altL.length === 1 ? "" : "s"}, marked ALT.` : `DraftKings' alt lines from ${fTime(pulled.at)} have no ${side === "under" ? "unders" : "overs"} for him in this stat.`)
+                  : alt.reason || "Prices come from the Board's line, or type DraftKings' price. Or pull DK's whole alt ladder for this stat in this game (every player, about 1 credit)."
+                : "DraftKings has no alt ladder for this market in the odds feed. Type the price you see."}</span>
+              {alt.has(market) && !alt.reason ? <Btn sm disabled={!!alt.busy} onClick={() => alt.pull(market)} title="Pulls DraftKings' alternate lines for this stat in this game, for every player. About 1 odds credit."><Download />{alt.busy === market ? "Pulling…" : pulled ? "Re-pull" : "Price this ladder"}</Btn> : null}
+            </div>
+          ) : null}
+
           <div className="lab-ladder">
             <table className="tbl dense">
               <thead><tr>
                 <th>Line</th><th className="r hide-s">Hit</th><th className="r">Rate</th>
                 <th className="r" title="Shrunk toward his longer history">Realistic</th><th className="r hide-s" title="80% range for the true rate">Range</th>
                 <th className="r hide-s" title="The price at which the realistic rate breaks even">Fair</th>
-                <th className="r" title="DraftKings' price: from the Board's pull, or type the one you see">DK price</th>
+                <th className="r" title="DraftKings' price: typed in, the Board's line, or the alt pull">DK price</th>
                 <th className="r" title="Realistic rate minus the price's break-even %">Edge</th><th style={{ width: 44 }} />
               </tr></thead>
               <tbody>{[...shown].reverse().map((r) => {
-                const p = priceFor(r.line), chk = priceCheck(r.real, p.odds), k = priceKey(sportId, subject.pid, market, side, r.line, date);
+                const p = priceFor(r.line), chk = priceCheck(r.real, p.odds), k = typedKey(sportId, subject.pid, market, side, r.line, date);
                 const isBook = book.has(r.line), isTarget = atTarget && atTarget.line === r.line, isSel = sel === r.line;
                 const tracked = trackedKeys.has(keyFor(r.line));
                 return (
                   <tr key={r.line} ref={isSel ? selRef : null} className={cx(isSel && "open", "clickrow")} onClick={(e) => { if ((e.target as HTMLElement).closest("input,button")) return; setLine(r.line); setCustom(""); }}>
-                    <td className="num" style={{ fontWeight: 640 }}>{yn ? sideWord(side) : `${side === "over" ? "o" : "u"}${lineStr(r.line)}`}{isBook ? <> <Badge title="The line on the Board (DraftKings)">DK</Badge></> : null}{isTarget ? <> <Badge kind="accent" title={`The toughest line he clears at least ${Math.round(target * 100)}% of the time in this sample`}>{Math.round(target * 100)}%+</Badge></> : null}</td>
+                    <td className="num" style={{ fontWeight: 640 }}>{yn ? sideWord(side) : `${side === "over" ? "o" : "u"}${lineStr(r.line)}`}{isBook ? <> <Badge title="The line on the Board (DraftKings)">DK</Badge></> : altL.includes(r.line) ? <> <Badge kind="line" title="DraftKings prices this alt line (from the alt pull)">ALT</Badge></> : null}{isTarget ? <> <Badge kind="accent" title={`The toughest line he clears at least ${Math.round(target * 100)}% of the time in this sample`}>{Math.round(target * 100)}%+</Badge></> : null}</td>
                     <td className="r num mid hide-s">{r.hits}/{r.n}</td>
                     <td className="r num"><span className="lab-rate"><span style={{ width: `${Math.round((r.rate ?? 0) * 100)}%` }} /></span>{fPct(r.rate, 0)}<div className="show-s note">{r.hits}/{r.n}</div></td>
                     <td className="r num" style={{ fontWeight: 620 }}>{fPct(r.real, 0)}</td>
                     <td className="r num mid hide-s">{r.range ? `${Math.round(r.range[0] * 100)}–${Math.round(r.range[1] * 100)}` : "–"}</td>
                     <td className="r num mid hide-s">{r.real != null && r.real > 0.02 && r.real < 0.98 ? fOdds(fairAmerican(r.real)) : "–"}</td>
-                    <td className="r"><input className="field lab-price num" inputMode="text" aria-label={`DraftKings price for ${sideWord(side)} ${lineStr(r.line)}`} placeholder={isBook ? "" : "odds"} value={p.text} onChange={(e) => setPrice(k, e.target.value)} /></td>
+                    <td className="r"><input className={cx("field lab-price num", p.src === "alt" && "alt")} inputMode="text" aria-label={`DraftKings price for ${sideWord(side)} ${lineStr(r.line)}`} title={p.src ? `From ${SRC_WORD[p.src]}${p.src === "alt" && p.at ? ` at ${fTime(p.at)}` : ""}. Type to change it.` : "Type DraftKings' price"} placeholder={isBook ? "" : "odds"} value={p.text} onChange={(e) => setTyped(k, e.target.value)} /></td>
                     <td className={cx("r num", chk && chk.edge != null ? tone(chk.edge) : "dim")} style={{ fontWeight: 620 }} title={chk && chk.ev != null ? `Break-even ${fPct(chk.breakEven)}. EV at the realistic rate ${fSigned(chk.ev)}.` : "Type a price to compare"}>{chk && chk.edge != null ? fSigned(chk.edge) : "–"}</td>
                     <td className="r">{p.odds != null ? <Btn sm icon kind={tracked ? "" : "ghost"} on={tracked} aria-label={tracked ? "Tracked" : "Track this line"} title={tracked ? "Tracked in My bets (click to remove)" : `Track ${sideWord(side)} ${lineStr(r.line)} at ${fOdds(p.odds)}`} onClick={() => (tracked ? onUntrack({ id: keyFor(r.line) }) : track(r.line))}>{tracked ? <Check /> : <Plus />}</Btn> : null}</td>
                   </tr>

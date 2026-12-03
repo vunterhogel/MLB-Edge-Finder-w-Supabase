@@ -1,15 +1,17 @@
 /* Hub · My stats: tracked-bet performance, filterable by sport and date. With one sport selected it is
    that sport's results by market. "All sports" adds a by-sport breakdown and labels each market with its
    sport; parlays count toward the totals with their own rows. "Parlays" shows parlay results on their
-   own, by leg count. Only tracked bets are measured here: the board log is each sport's Model tab. */
+   own, by leg count. "By source" splits singles by where they came from (Board, Trend Lab, optimizer, manual), and
+   the Source filter narrows the whole page to one of them. Only tracked bets are measured here: the board log is
+   each sport's Model tab. */
 import React, { useEffect, useMemo, useState } from "react";
 import { Download, Trash2 } from "lucide-react";
 import { betStats, betsCsv, deriveBet, downloadText } from "../core/bets";
 import { HUB_SPORT, HUB_SPORTS } from "./sports";
 import { parlayDate, parlayStats, parlaysCsv, syncParlayResults, useParlays } from "../parlay/store";
 import { scopedBets, setSportBets, useHubBets } from "./useHubBets";
-import { BET_SEG, HubTop, betNet, betUnits, combinedStats, dailySeries, isSettled, mergeOverall } from "./common";
-import { Btn, Empty, HBar, Panel, Seg, SportTag, Stat, Th, cmp, confirmDialog, cx, fNum, fPct, fSigned, fUnits, toast, tone } from "../ui/kit";
+import { BET_SEG, BET_SOURCES, HubTop, betNet, betSource, betUnits, combinedStats, dailySeries, isSettled, mergeOverall } from "./common";
+import { Btn, Empty, HBar, Panel, Seg, Select, SportTag, Stat, Th, cmp, confirmDialog, cx, fNum, fPct, fSigned, fUnits, toast, tone } from "../ui/kit";
 import { LineChart } from "../ui/charts";
 
 const EDGE_BANDS = [["Below 3%", -9, 0.03], ["3 to 5%", 0.03, 0.05], ["5 to 7%", 0.05, 0.07], ["7% and up", 0.07, 9]];
@@ -21,8 +23,12 @@ function summarize(list) {
 }
 
 export default function MyStats({ active = true }) {
-  const all = useHubBets();
-  const parlays = useParlays();
+  const allBets = useHubBets();
+  const allParlays = useParlays();
+  const [src, setSrc] = useState("all");
+  // one source: every sport's bets narrowed to it; parlays only count under "All sources"
+  const all = useMemo(() => (src === "all" ? allBets : Object.fromEntries(Object.entries(allBets).map(([k, list]) => [k, (list as any[]).filter((b) => betSource(b) === src)]))), [allBets, src]);
+  const parlays = useMemo(() => (src === "all" ? allParlays : []), [allParlays, src]);
   const [sportFilter, setSportFilter] = useState("all");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -51,6 +57,12 @@ export default function MyStats({ active = true }) {
   const derived = useMemo(() => settled.map(deriveBet), [settled]);
   const byEdge = EDGE_BANDS.map(([label, lo, hi]) => ({ label, ...summarize(derived.filter((b) => b.edge != null && b.edge >= lo && b.edge < hi)) }));
   const withMove = derived.filter((b) => b.clv != null), avgMove = withMove.length ? withMove.reduce((a, b) => a + b.clv, 0) / withMove.length : null;
+  // by source: this sport scope and date range, every source (the Source filter doesn't narrow this table)
+  const bySource = useMemo(() => {
+    const list = (onlyParlays ? [] : scopedBets(allBets, sportFilter)).filter((b) => isSettled(b) && inRange(b.date)).map(deriveBet);
+    return BET_SOURCES.map(([k, label]) => { const mine = list.filter((b) => betSource(b) === k), mv = mine.filter((b) => b.clv != null);
+      return { k, label, ...summarize(mine), move: mv.length ? mv.reduce((a, b) => a + b.clv, 0) / mv.length : null, moveN: mv.length }; }).filter((x) => x.n > 0);
+  }, [allBets, sportFilter, onlyParlays, start, end]); // eslint-disable-line react-hooks/exhaustive-deps
   const marketRows = typeOrder.filter((t) => stats.byType[t]).map((t, i) => {
     const parts = one ? [null, t] : t.split(" · ");
     return { i, key: t, group: parts[0], type: parts.length > 1 ? parts.slice(1).join(" · ") : t, ...stats.byType[t] };
@@ -87,6 +99,7 @@ export default function MyStats({ active = true }) {
           <span className="label">From</span><input type="date" className="field datefield num" aria-label="Start date" value={start} min={dates[0] || ""} max={end || dates[dates.length - 1] || ""} onChange={(e) => setStart(e.target.value)} />
           <span className="label">to</span><input type="date" className="field datefield num" aria-label="End date" value={end} min={start || dates[0] || ""} max={dates[dates.length - 1] || ""} onChange={(e) => setEnd(e.target.value)} />
           {start || end ? <Btn sm kind="ghost" onClick={() => { setStart(""); setEnd(""); }}>All time</Btn> : null}
+          {!onlyParlays ? <><span className="sep hide-s" /><Select label="Source" value={src} onChange={setSrc} options={[["all", "All sources"], ...BET_SOURCES]} /></> : null}
           <span className="grow" /><span className="note hide-s">Tracked bets only. The board log is measured on each sport's Model tab.</span>
         </div>
         <div className="scroll"><div className="page" style={{ display: "grid", gap: 16 }}>
@@ -112,6 +125,16 @@ export default function MyStats({ active = true }) {
                         {HUB_SPORTS.filter((s) => stats.bySport[s.id].overall.n > 0).map((s) => { const x = stats.bySport[s.id].overall; return <tr key={s.id}><td><SportTag sport={s.id} label={s.label} /></td><td className="r num">{record(x)}</td><td className="r num">{fPct(x.winPct)}</td><td className={cx("r num", tone(x.net))}>{fUnits(x.net)}</td><td className={cx("r num", tone(x.roi))}>{fSigned(x.roi)}</td></tr>; })}
                         {pStats.overall.n > 0 ? <tr><td className="mid">Parlays</td><td className="r num">{record(pStats.overall)}</td><td className="r num">{fPct(pStats.overall.winPct)}</td><td className={cx("r num", tone(pStats.overall.net))}>{fUnits(pStats.overall.net)}</td><td className={cx("r num", tone(pStats.overall.roi))}>{fSigned(pStats.overall.roi)}</td></tr> : null}
                       </tbody></table>
+                  </Panel>
+                ) : null}
+                {!onlyParlays && bySource.length ? (
+                  <Panel title="By source" sub="Where each bet came from. Line move: positive means you beat the close." flush>
+                    <table className="tbl inset"><thead><tr><th>Source</th><th className="r">Record</th><th className="r">Win rate</th><th className="r">Net</th><th className="r">Return</th><th className="r hide-s" title="Average implied-probability move from your price to the latest one (positive = you beat the close)">Line move</th></tr></thead>
+                      <tbody>{bySource.map((x) => (
+                        <tr key={x.k} className={src === x.k ? "open" : ""}><td><button type="button" className="linkbtn" title={src === x.k ? "Show every source" : `Show only ${x.label} bets`} onClick={() => setSrc(src === x.k ? "all" : x.k)}>{x.label}</button></td>
+                          <td className="r num">{record(x)}</td><td className="r num">{fPct(x.winPct)}</td><td className={cx("r num", tone(x.net))}>{fUnits(x.net)}</td><td className={cx("r num", tone(x.roi))}>{fSigned(x.roi)}</td>
+                          <td className={cx("r num hide-s", tone(x.move))} title={x.moveN ? `${x.moveN} bets with a later price` : "No later prices yet"}>{x.move != null ? fSigned(x.move, 1) : "–"}</td></tr>
+                      ))}</tbody></table>
                   </Panel>
                 ) : null}
                 {!onlyParlays ? (

@@ -96,9 +96,15 @@ test("an automatic pull prices tracked bets: the 30-minute pull marks their clos
   const bets = [
     { key: "a", book: "draftkings", name: "Donovan Mitchell", type: "Points", line: "26.5", side: "over", odds: -110 },
     { key: "b", book: "draftkings", name: "Donovan Mitchell", type: "Points", line: "27.5", side: "over", odds: -110 },   // line moved off
+    // Trend Lab lines off the Board: an alt line the standard market doesn't carry is left alone (not "No line");
+    // one that happens to be the standard line is priced like any bet
+    { key: "401-p-Points-34.5-over-lab", book: "draftkings", name: "Donovan Mitchell", type: "Points", line: "34.5", side: "over", odds: 240 },
+    { key: "401-p-Points-26.5-over-lab", book: "draftkings", name: "Donovan Mitchell", type: "Points", line: "26.5", side: "over", odds: -120 },
   ];
   const r = linePatchesFromOdds(sport, bets, data, g, { at: "2026-12-01T23:40:00Z", closing: true });
   assert.deepEqual(r.updates.a, { currentOdds: -125, oddsCheckedAt: "2026-12-01T23:40:00Z", lineMissing: false, closing: true });
   assert.equal(r.updates.b!.lineMissing, true);
-  assert.equal(r.matched, 1);
+  assert.equal(r.updates["401-p-Points-34.5-over-lab"], undefined);
+  assert.equal(r.updates["401-p-Points-26.5-over-lab"]!.currentOdds, -125);
+  assert.deepEqual([r.matched, r.missed], [2, 1]);
 });
