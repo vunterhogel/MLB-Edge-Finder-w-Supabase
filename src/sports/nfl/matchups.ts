@@ -16,7 +16,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from "../../core/odds";
 
 const PROXY = `${SUPABASE_URL}/functions/v1/nfl-stats-proxy`;
 const NFLVERSE = "https://github.com/nflverse/nflverse-data/releases/download";
-const CACHE_KEY = "nfief_matchupdata_v2"; // v2: quarterback rushing (Trend Lab defense vs position)
+const CACHE_KEY = "nfief_matchupdata_v3"; // v2: quarterback rushing, v3: kickers (Trend Lab defense vs position)
 const CACHE_TTL_MS = 6 * 3600 * 1000;
 // ESPN abbreviations -> nflverse abbreviations (every other team matches)
 export const ESPN_TO_NFLVERSE = { LAR: "LA", WSH: "WAS" };
@@ -66,6 +66,13 @@ function buildRows(teamCsv, playerCsv) {
     const pos = r.position === "FB" ? "RB" : r.position;
     // Trend Lab defense vs position (2026-12-03): quarterback rushing too; the model doesn't read these keys
     if (pos === "QB") { const s = rowFor(r).s; add(s, "qbRushYards", num(r.rushing_yards)); add(s, "qbCarries", num(r.carries)); continue; }
+    // kickers (12/3): field goals by distance and extra points, so a defense's kicking points allowed can be ranked
+    if (pos === "K") {
+      const s = rowFor(r).s, fgm = num(r.fg_made), xp = num(r.pat_made);
+      add(s, "kFgm", fgm); add(s, "kFga", num(r.fg_att)); add(s, "kXp", xp); add(s, "kPts", 3 * fgm + xp);
+      add(s, "kFg40", num(r.fg_made_40_49) + num(r.fg_made_50_59) + num(r["fg_made_60_"]));
+      continue;
+    }
     if (pos !== "RB" && pos !== "WR" && pos !== "TE") continue;
     const s = rowFor(r).s;
     const g = pos.toLowerCase();
