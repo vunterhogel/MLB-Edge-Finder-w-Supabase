@@ -9,10 +9,15 @@ export const propsForPos = (pos) => pos === "QB" ? QB_PROPS : pos === "RB" ? RB_
 // every prop the model prices for a position (Anytime TD for anyone but K / DST), as the old page did
 export const propsForKind = (pos) => [...propsForPos(posKey(pos)), ...(posKey(pos) !== "K" && posKey(pos) !== "DST" ? ["Anytime TD"] : [])];
 
+/* The players the Board prices and Trends lists (12/13: wider, and skipping players who can't play): QB1, RB1-3,
+   WR1-5, TE1-2 and the kicker, by offensive depth-chart rank, then roster order within a rank. Before, the list
+   stopped at RB2 / WR3 / TE1, so a WR4 or RB3 DraftKings priced was dropped from the Board without a word.
+   `core` marks the old starters set (QB1, RB1-2, WR1-3, TE1, K), which the Slate's game panel still shows.
+   NFL has no "posted lineup" the way MLB does, so the depth chart is the closest analog. */
+export const FEATURED_CAPS = { QB: [1, 1], RB: [3, 2], WR: [5, 3], TE: [2, 1], PK: [1, 1], K: [1, 1] }; // [listed, core]
+// Out, injured reserve, suspended, PUP / NFI: not playing this week, so they don't take a spot
+export const SIDELINED = /^(OUT|INJURED_RESERVE|IR|RESERVE|SUSPEN|PHYSICALLY_UNABLE|PUP|NON_FOOTBALL|NFI)/;
 export function featuredFromRosterAndDepth(roster, depth) {
-  // Pick the players worth showing/pricing: starting QB, RB1-2, WR1-3, TE1, K1 (depth-chart rank),
-  // falling back to roster order within each position group when a depth chart entry is missing —
-  // NFL has no "posted lineup" the way MLB does, so the depth chart is the closest analog.
   const byPos = {};
   for (const p of roster) { (byPos[p.pos] = byPos[p.pos] || []).push(p); }
   const rankOf = (p) => (depth[p.id] ? depth[p.id].rank : 99);
@@ -21,12 +26,13 @@ export function featuredFromRosterAndDepth(roster, depth) {
   // team (network hiccup, missing data) and this "starter" really just being arbitrary
   // roster-listing order — surfaced to the UI instead of silently presenting either
   // case the same way.
-  const pick = (pos, n) => {
-    const sorted = (byPos[pos] || []).slice().sort((a, b) => rankOf(a) - rankOf(b)).slice(0, n);
+  const pick = (pos) => {
+    const [n, core] = FEATURED_CAPS[pos];
+    const sorted = (byPos[pos] || []).filter((p) => !SIDELINED.test(String(p.injuryStatus || ""))).slice().sort((a, b) => rankOf(a) - rankOf(b)).slice(0, n);
     const topConfirmed = sorted.length === 0 || rankOf(sorted[0]) < 99;
-    return sorted.map((p, i) => ({ ...p, depthRank: rankOf(p), depthConfirmed: i === 0 ? topConfirmed : true }));
+    return sorted.map((p, i) => ({ ...p, depthRank: rankOf(p), depthConfirmed: i === 0 ? topConfirmed : true, core: i < core }));
   };
-  return [...pick("QB", 1), ...pick("RB", 2), ...pick("WR", 3), ...pick("TE", 1), ...pick("PK", 1), ...pick("K", 1)];
+  return ["QB", "RB", "WR", "TE", "PK", "K"].flatMap(pick);
 }
 export function playerCtx(d, g, side, p, logOverride = null) {
   const isHome = side === "home";

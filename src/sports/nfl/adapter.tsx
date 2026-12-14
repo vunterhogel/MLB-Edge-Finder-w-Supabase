@@ -196,7 +196,8 @@ function l4(gl, pos) {
 }
 function footballColumn(title, team, d) {
   const dst = { id: `dst-${team.teamId}`, pos: "DST", name: `${title.split(" ")[0]} D/ST` };
-  const rows = [...team.featured, dst].map((p, i) => {
+  // the game panel shows the starters (core); the Board and Trends use the whole list
+  const rows = [...team.featured.filter((p) => p.core !== false), dst].map((p, i) => {
     const pos = posKey(p.pos);
     const gl = d.logs[p.id];
     const s = gl && gl.season;

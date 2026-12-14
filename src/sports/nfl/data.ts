@@ -177,23 +177,29 @@ export async function searchPlayers(query) {
       .filter((p) => p.id);
   } catch { return []; }
 }
-/* ---- depth chart: athlete id -> {slot label, rank} ---- */
-export async function fetchDepthChart(teamId, year) {
-  try {
-    const d = await jget(`${ESPN_CORE}/seasons/${year}/teams/${teamId}/depthcharts`);
-    const out = {};
-    for (const unit of d.items || []) {
-      for (const posKey in unit.positions || {}) {
-        const grp = unit.positions[posKey];
-        for (const a of grp.athletes || []) {
-          const id = refId(a.athlete && a.athlete.$ref);
-          if (!id) continue;
-          if (!out[id] || (a.rank || 99) < out[id].rank) out[id] = { pos: posKey.toUpperCase(), rank: a.rank || 99 };
-        }
+/* ---- depth chart: athlete id -> {slot label, rank} ----
+   Only offensive skill spots and the kicker count (12/13): ESPN's chart also ranks returners, holders and the
+   defense, and a backup who is the #1 kick returner used to come out as a "rank 1" RB or WR and push a real
+   starter off the list (the Jets' Nwangwu over Braelon Allen; the Patriots' Kyle Williams over Mack Hollins). */
+export const OFFENSE_SLOT = /^(qb|rb|hb|fb|wr|lwr|rwr|swr|slwr|te|pk|k)\d*$/;
+export function depthFromChart(d) {
+  const out = {};
+  for (const unit of (d && d.items) || []) {
+    for (const posKey in unit.positions || {}) {
+      if (!OFFENSE_SLOT.test(String(posKey).toLowerCase())) continue;
+      const grp = unit.positions[posKey];
+      for (const a of grp.athletes || []) {
+        const id = refId(a.athlete && a.athlete.$ref);
+        if (!id) continue;
+        if (!out[id] || (a.rank || 99) < out[id].rank) out[id] = { pos: posKey.toUpperCase(), rank: a.rank || 99 };
       }
     }
-    return out;
-  } catch { return {}; }
+  }
+  return out;
+}
+export async function fetchDepthChart(teamId, year) {
+  try { return depthFromChart(await jget(`${ESPN_CORE}/seasons/${year}/teams/${teamId}/depthcharts`)); }
+  catch { return {}; }
 }
 
 /* ---- athlete gamelog: season + recent-N aggregate, column-tolerant ---- */
