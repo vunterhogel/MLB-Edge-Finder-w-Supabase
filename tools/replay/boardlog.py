@@ -28,7 +28,7 @@ import argparse, datetime, hashlib, json, math, os, subprocess, sys
 import numpy as np
 import pandas as pd
 
-SCRIPT_VERSION = "boardlog-replay-1.0"
+SCRIPT_VERSION = "boardlog-replay-1.1"   # 1.1 (12/22): weekly slopes, line-movement screen, T-30 closes
 GAME = {"Moneyline", "Spread", "Total", "Puck Line", "Run Line"}
 YESNO = {"Double-Double", "Triple-Double", "Anytime TD", "Home Run"}
 NBA_NO_TAU = {"Double-Double", "Triple-Double", "Spread", "Total", "Moneyline"}
@@ -40,7 +40,10 @@ NBA_TAU = 0.08
 # Add an entry here whenever a version ships with nonzero weights.
 POLICIES = {
     "nba-v6.4-2026-11-30": {"weights": {"Points": .10, "Assists": .15, "Steals": .05, "Pts+Reb+Ast": .10, "Reb+Ast": .05},
-                            "preregistered": {"from": "2026-12-01", "review": "2026-12-22"}},
+                            "preregistered": {"from": "2026-12-01", "review": "2026-12-22"}},   # 12/22: screen failed (Assists)
+    # v6.5 (12/22 checkpoint): a uniform 0.10 on every player prop, shadow a uniform 0.20
+    "nba-v6.5-2026-12-22": {"weights": {t: .10 for t in ["Points", "Rebounds", "Assists", "Three-Pointers Made", "Steals", "Blocks", "Turnovers", "Pts+Reb+Ast", "Pts+Reb", "Pts+Ast", "Reb+Ast", "Blocks+Steals", "Double-Double", "Triple-Double"]},
+                            "preregistered": {"from": "2026-12-23", "review": "2027-01-12"}, "shadow": "nba-uniform-0.20"},
     "nhl-v3.4-2026-11-30": {"weights": {"Shots on Goal": .08, "Points": .08, "Goals": .08, "Assists": .08, "Power Play Points": .08}},
     "nhl-v3.5-2026-12-01": {"weights": {}, "shadow": "nhl-v3.4-weights"},
     "nfl-v4.3-2026-11-30": {"weights": {t: .10 for t in ["Pass Yards", "Pass TDs", "Interceptions", "Pass Completions", "Pass Attempts", "Longest Completion", "Rush Yards", "Rush TDs", "Longest Rush", "Receiving TDs", "Longest Reception", "Anytime TD", "Field Goals Made", "Sacks", "Def. Interceptions"]} | {"Receptions": .05, "Receiving Yards": .15, "Kicking Points": .15}},
@@ -208,6 +211,20 @@ def market_slopes(o, sport):
     return rows, {"pooled": mu, "pooled_se": mse, "between_market_sd": tau}
 
 
+def weekly_slopes(o, sport):
+    """pooled props slope in 7-day blocks from the version's first date: a signal that is real holds week to week"""
+    if not len(o):
+        return []
+    start = pd.to_datetime(o.date.min())
+    blk = ((pd.to_datetime(o.date) - start).dt.days // 7).values
+    out = []
+    for k in sorted(set(blk)):
+        s = o[blk == k]
+        b, se, n, G = slope(lean(s, sport), s.y - s.ref, s.game)
+        out.append({"from": str(s.date.min()), "to": str(s.date.max()), "rows": n, "games": G, "b": b, "se": se})
+    return out
+
+
 def flags(d):
     f = d[(d.ev > 0)]
     if not len(f):
@@ -264,9 +281,41 @@ def snapshot_metrics(path, sport):
     j["move"] = j.novig_last - j.novig_first
     out = {"file": os.path.basename(path), "sha256": sha256(path), "rows": int(len(s)), "selections": int(len(j)),
            "bets": int((s.checkpoint == "bet").sum()), "closing_quality": j.closingQuality.fillna("unknown").value_counts().to_dict()}
-    q = j[j.closingQuality.isin(["close", "proxy-15m"])]
+    # the automatic close pull runs about 35 minutes before the start, so proxy-60m is the T-30 close
+    q = j[j.closingQuality.isin(["close", "proxy-15m", "proxy-60m"])]
     out["moved_toward_side_share_near_close"] = float((q.move > 0).mean()) if len(q) else None
     out["mean_novig_move_near_close"] = float(q.move.mean()) if len(q) else None
+    out["move_screen"] = move_screen(pre, sport)
+    return out
+
+
+def move_screen(pre, sport):
+    """line-movement screen: does the model's lean (and the consensus) at the first DK price predict where DK's own
+    no-vig goes by the T-30 close? Over side, one row per selection, game-clustered. Far more power than outcomes;
+    predicting the move is necessary for an edge, not sufficient (the outcome gate still decides)."""
+    s = pre[(pre.book == "draftkings") & (pre.side == "over")].copy()
+    if not len(s):
+        return None
+    for c in ["rawModelP", "proj", "line"]:
+        s[c] = pd.to_numeric(s[c], errors="coerce")
+    s = s.sort_values("at")
+    f, l = s.groupby("selectionKey").first(), s.groupby("selectionKey").last()
+    j = f.join(l[["novig", "closingQuality"]], rsuffix="_close")
+    j = j[j.closingQuality_close.isin(["close", "proxy-15m", "proxy-60m"]) & j.novig.notna() & j.novig_close.notna()].reset_index()
+    if len(j) < 30:
+        return None
+    j["ref"] = j.novig
+    mv = j.novig_close - j.novig
+    out = {"rows": int(len(j)), "games": int(j.gamePk.nunique())}
+    b, se, n, G = slope(lean(j, sport), mv, j.gamePk.astype(str))
+    out["lean_slope"], out["lean_se"] = b, se
+    b, se, n, G = slope(j.fairP - j.novig, mv, j.gamePk.astype(str))
+    out["consensus_slope"], out["consensus_se"] = b, se
+    out["by_market"] = []
+    for t, g in j.groupby("type"):
+        b, se, n, G = slope(lean(g, sport), (g.novig_close - g.novig), g.gamePk.astype(str))
+        if np.isfinite(b):
+            out["by_market"].append({"type": t, "rows": n, "b": b, "se": se})
     return out
 
 
@@ -307,6 +356,7 @@ def run(args):
                "accuracy": accuracy(o), "reliability": reliability(o), "flags": flags(dv)}
         rows, pooled = market_slopes(props, sport)
         rec["market_slopes"], rec["pooled_slope"] = rows, pooled
+        rec["weekly_slopes"] = weekly_slopes(props, sport)
         pol = POLICIES.get(v)
         if pol and pol.get("weights"):
             pre = pol.get("preregistered")
@@ -335,6 +385,8 @@ def run(args):
                "| Market | Rows | Games | Slope | EB |", "|---|---:|---:|---|---|"]
         for r in sorted(rows, key=lambda r: -r["rows"]):
             md.append(f"| {r['type']} | {r['rows']:,} | {r['games']} | {fmt(r['b'])} ± {fmt(r['se'], 3, False)} | {fmt(r.get('eb'), 2, False)} |")
+        if rec["weekly_slopes"]:
+            md += ["", "By week (pooled props slope): " + ", ".join(f"{w['from'][5:]}-{w['to'][5:]} {fmt(w['b'], 2)} ± {fmt(w['se'], 2, False)} ({w['games']} g)" for w in rec["weekly_slopes"]) + "."]
         if "gate" in rec:
             g = rec["gate"]
             md += ["", "**Promotion gate on this version's production weights**" + (f" (pre-registered: rows from {g['preregistered']['from']}, review {g['preregistered']['review']})" if g.get("preregistered") else "") + ":", ""]
@@ -358,7 +410,13 @@ def run(args):
         md += ["## Snapshots", ""]
         for s in report["snapshots"]:
             md.append(f"- {s['file']}: {s['rows']:,} rows, {s['selections']:,} selection-books, {s['bets']} bet rows. Closing quality: {s['closing_quality']}. "
-                      f"Near-close no-vig move toward the side: {fmt(s['mean_novig_move_near_close'], 4)} (share moved toward: {fmt(s['moved_toward_side_share_near_close'], 3, False)}).")
+                      f"Mean no-vig move to the T-30 close: {fmt(s['mean_novig_move_near_close'], 4)} (share that moved up: {fmt(s['moved_toward_side_share_near_close'], 3, False)}).")
+            m = s.get("move_screen")
+            if m:
+                md += ["", f"**Line-movement screen** (DK over side, first price to the T-30 close, {m['rows']:,} selections, {m['games']} games): "
+                       f"the model's lean predicts DK's move with slope {fmt(m['lean_slope'])} ± {fmt(m['lean_se'], 3, False)}; the consensus gap, {fmt(m['consensus_slope'])} ± {fmt(m['consensus_se'], 3, False)}.", "",
+                       "| Market | Selections | Lean → move slope |", "|---|---:|---|"]
+                md += [f"| {r['type']} | {r['rows']:,} | {fmt(r['b'])} ± {fmt(r['se'], 3, False)} |" for r in sorted(m["by_market"], key=lambda r: -r["rows"])]
     os.makedirs(args.out, exist_ok=True)
     base = os.path.join(args.out, f"boardlog-{sport}-{args.label}")
     with open(base + ".json", "w") as f:

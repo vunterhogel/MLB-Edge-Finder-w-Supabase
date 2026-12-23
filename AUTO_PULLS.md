@@ -25,7 +25,7 @@ Any other pull is a manual pull from the app.
    | NFL | passing yards, TDs, INTs, completions, attempts; rushing yards; receptions, receiving yards; anytime TD; game lines | longest plays, rush/rec TDs, kicking, sacks, defensive INTs |
 
    The board keeps a game's earlier plays of the manual-only markets, each with its own older price time.
-5. **It stores the raw response, gzipped, in `odds_pulls`.** Pulls are kept 21 days.
+5. **It stores the raw response, gzipped, in `odds_pulls`.** Pulls are kept 21 days there; since 12/22 an hourly job (`ef-odds-pulls-archive`) copies every pull to `odds_pulls_archive`, which keeps them permanently for closing-line studies.
 6. **The app prices those responses itself** (`src/core/autopull.ts`, used by `SportApp`):
    - **Sport pages that are open:** a page applies new pulls when it opens and every 4 minutes after. A sport with odds pulled or an open bet today loads in the background, so its board and its bets' closing lines stay current.
    - **The board and the Picks optimizer** get the new prices.

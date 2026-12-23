@@ -4,7 +4,7 @@
 import { loadNbaMatchupData, nbaMatchupInputs, nbaRoleInputs } from "./matchups";
 import { ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, HOME_COURT_MULT, LG_PACE, LG_PPG, ODDS_SPORT, ODDS_TESTING_LIMIT, SIGNAL_RULES, isLineType, isYesNoType, matchesQuery, TYPE_TO_MARKET } from "./config";
 import { actualFor, buildGameLineEntries, buildPlayerLog, buildTrendCard, needsPrior2, computeRest, espnIdForTeamName, fetchDepthChart, fetchEventOdds, fetchGameSummary, fetchOddsEvents, fetchRoster, fetchSchedule, fetchSeasonRows, fetchStandings, fetchTeamSchedule, fetchTeamStats, matchCurrentOdds, matchEvent, nbaSeasonFor, parseEventOdds, parseGameOdds, playerTeam, searchPlayers as espnSearch, gradeLine, trendValueForGame } from "./data";
-import { CALIB_KEEP, MODEL_VERSION, ONE_SIDED_GAMMA, calculateInjuryAvailability, evalBet, gameProbs, playerRoleRates, posGroup, projectPlayer } from "./engine";
+import { CALIB_KEEP, MODEL_VERSION, SHADOW_PROP_WEIGHT_V65, calibrateWithKeep, ONE_SIDED_GAMMA, calculateInjuryAvailability, evalBet, gameProbs, playerRoleRates, posGroup, projectPlayer } from "./engine";
 import { clamp, gradeBet } from "../../core/math";
 import { jget, espnWeb } from "../../core/espn";
 import { normName } from "../../core/odds";
@@ -16,12 +16,14 @@ import { injuryChip } from "../../core/slate";
 
 // same keys as the old NBA page (nbaef_*), so existing bets and board log carry over
 const storage = createStorage("nbaef", MODEL_VERSION, {});
-/* probability policy (core/provenance.ts): v6.4 weights are frozen as a pre-registered prospective test (Option A),
-   reviewed 12/22 as an evaluation checkpoint, not an automatic promotion. No shadow policy. */
+/* probability policy (core/provenance.ts): v6.5 = a uniform 0.10 on every player prop, a pre-registered prospective
+   test 12/23-1/12 (12/22 checkpoint). Shadow: a uniform 0.20 on the same props (the next step), logged as shadowP. */
 const policy = {
-  id: "nba-v6.4-frozen",
+  id: "nba-v6.5-uniform",
   validation: (t) => (CALIB_KEEP[t] == null ? "unvalidated" : CALIB_KEEP[t] > 0 ? "pre-registered" : "market-only"),
-  shadowKeep: null, shadowLabel: null,
+  // same form as production (disagreement weight included), at 0.20
+  shadowFn: (e, ref) => (CALIB_KEEP[e.type] > 0 ? calibrateWithKeep(SHADOW_PROP_WEIGHT_V65, Number(e.rawModelP), ref, e.type, e.proj != null ? Number(e.proj) : null, e.line != null ? Number(e.line) : null) : null),
+  shadowKeep: null, shadowLabel: "nba-uniform-0.20",
   oneSided: new Set(Object.keys(ONE_SIDED_GAMMA)), isLineType,
 };
 const STAT_ORDER = CATEGORY_ORDER;
@@ -257,6 +259,9 @@ function analysisCtx(d, spot, profile) {
 /* ---- Slate: what the shared game panel shows for a basketball game ---- */
 const game = {
   subtitle: (g) => (g.venue || "TBD") + (g.awayRec || g.homeRec ? ` · ${g.awayRec || "—"} / ${g.homeRec || "—"}` : ""),
+  // expected vs confirmed: our starters are ESPN's depth chart plus the injury report. Official starting lineups come
+  // out about 30 minutes before tip and aren't in our data, so pregame they're always "expected" (MLB's "pending").
+  statusLabel: (g) => (g.status === "SCHEDULED" ? { t: "Starters expected", k: "", title: "Starters are ESPN's depth chart plus the injury report. Official lineups come out about 30 minutes before tip and aren't in our data, so check late scratches before betting." } : null),
   finalSuffix: (g) => (g.period && g.period > 4 ? `/${g.period === 5 ? "OT" : `${g.period - 4}OT`}` : ""),
   liveLabel: (g) => `${g.period > 4 ? "OT" : `Q${g.period}`} ${g.clock || ""}`,
 };

@@ -127,10 +127,38 @@ function trendSubjects(g, d) {
 }
 
 
+/* ---- Goalies: expected vs confirmed (12/18) ----
+   ESPN lists each game's probable goalies with a status: "Expected" is its projection, which can stand until puck
+   drop; "Confirmed" means the team named him. The Trend Lab, screener and Trends rows show tonight's opposing goalie
+   with that status, his save % (raw and as the model uses it) and whether he's the team's usual starter or the
+   backup. Display only: the projection model already uses the listed starter (engine.ts goalieFactor). */
+export const goalieConfirmed = (status) => /CONFIRM/i.test(String(status || ""));
+export function goalieInfo(d, side) {
+  if (!d || !d.goalies) return null;
+  const team = Object.values(d.goalies).filter((x: any) => x.side === side) as any[];
+  const g = team.find((x) => x.starter);
+  if (!g) return null;
+  const most = Math.max(0, ...team.map((x) => (x.rates && x.rates.starts) || 0));
+  const starts = (g.rates && g.rates.starts) || 0;
+  return {
+    name: g.name, id: g.id, confirmed: goalieConfirmed(g.starterStatus), status: g.starterStatus || "EXPECTED",
+    svPct: g.rates ? g.rates.svPct : null, rawSvPct: g.rates ? g.rates.rawSvPct : null, lgSvPct: LG.svPct, starts,
+    // the backup: someone else on the team has started more this season
+    role: most > starts ? "backup" : "starter",
+  };
+}
+// the goalie a skater faces tonight
+export const oppGoalie = (d, isHome) => goalieInfo(d, isHome ? "away" : "home");
+const gStatus = (x) => (x ? (goalieConfirmed(x.status) ? "conf" : "exp") : "");
+
 /* ---- Slate: what the shared game panel shows for a hockey game ---- */
 const periodLabel = (p) => (p == null ? "" : p <= 3 ? `P${p}` : p === 4 ? "OT" : "SO");
 const game = {
-  subtitle: (g) => `G: ${g.awayGoalie ? g.awayGoalie.name : "TBD"} vs ${g.homeGoalie ? g.homeGoalie.name : "TBD"}` + (g.awayRec || g.homeRec ? ` · ${g.awayRec || "—"} / ${g.homeRec || "—"}` : ""),
+  subtitle: (g) => `G: ${g.awayGoalie ? `${g.awayGoalie.name} (${gStatus(g.awayGoalie)})` : "TBD"} vs ${g.homeGoalie ? `${g.homeGoalie.name} (${gStatus(g.homeGoalie)})` : "TBD"}` + (g.awayRec || g.homeRec ? ` · ${g.awayRec || "—"} / ${g.homeRec || "—"}` : ""),
+  // the status chip before puck drop: are both goalies confirmed, or still ESPN's expected starters?
+  statusLabel: (g) => (g.status !== "PENDING" ? null
+    : g.homeGoalie && g.awayGoalie && goalieConfirmed(g.homeGoalie.status) && goalieConfirmed(g.awayGoalie.status) ? { t: "Goalies confirmed", k: "accent" }
+    : { t: "Goalies expected", k: "" }),
   finalSuffix: (g) => (g.period && g.period > 3 ? `/${periodLabel(g.period)}` : ""),
   liveLabel: (g) => `${periodLabel(g.period)} ${g.clock || ""}`,
 };
@@ -161,7 +189,7 @@ function goalieCard(title, goalies, expShots) {
   return {
     starter: true, title, empty: `starter not posted${others.length ? ` · ${others.map((o) => o.name).join(", ")}` : ""}`,
     row: starter ? {
-      name: starter.name, nameBadge: starter.starterStatus || "PROBABLE",
+      name: starter.name, nameBadge: goalieConfirmed(starter.starterStatus) ? "CONFIRMED" : "EXPECTED",
       sub: `${svFmt(starter.rates.rawSvPct)} SV% (${starter.rates.starts} GS) · model ${svFmt(starter.rates.svPct)} · ${f2(starter.rates.gaa)} GAA · ~${f1(expShots * starter.rates.svPct * 0.97)} saves${others.length ? ` · backup: ${others.map((o) => o.name).join(", ")}` : ""}`,
       player: { id: starter.id, name: starter.name }, draft: { kind: "goalie", id: starter.id, name: starter.name },
     } : null,
@@ -283,7 +311,7 @@ const NHL = {
   api: { oddsSport: () => ODDS_SPORT, fetchSchedule, fetchOddsEvents, fetchEventOdds, matchEvent, oddsDebug, parseEventOdds, parseGameOdds, matchCurrentOdds, buildGameLineEntries, fetchGameResult, searchPlayers, fetchPlayerAnalysisProfile, findPlayerInSlate, buildTrendCard },
   model: { projectProp },
   dvp: loadNhlDvp,
-  lab: { value: trendValueForGame, meta: labMeta, timeLabel: "ice-time minutes" },
+  lab: { value: trendValueForGame, meta: labMeta, timeLabel: "ice-time minutes", oppGoalie },
   loadGameDetail, buildPropEntries, analysisCtx, trendSubjects,
   propsForKind: (kind) => (kind === "goalie" ? GOALIE_PROPS : SKATER_PROPS),
   gradeLineResult,

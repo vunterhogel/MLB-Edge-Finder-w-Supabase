@@ -8,6 +8,7 @@
        ("find the line": the alt-ladder question), with an optional floor and a cushion past the book line
      - tonight: the opponent's tier against his position for that market (defense vs position)
    Output rows say which line, how often, on what sample, and the Board's price when it has one. */
+import type { OppGoalie } from "./goalie";
 import { DEFAULT_FILTER, filterGames, hitRate, ladder, ladderLines, lineAtTarget, priceCheck, shrunkRate, wilson } from "./engine";
 import type { LabFilter, LabGame, Side } from "./engine";
 import type { OppTier } from "./dvp";
@@ -50,6 +51,7 @@ export interface ScreenSubject {
   // a line's DraftKings price: typed > the Board's play > an alt pull (core/lab/prices.ts). Without it, the Board only.
   price?: (market: string, side: Side, line: number, boardEntry: any | null) => LinePrice;
   altLines?: (market: string, side: Side) => number[];                // lines an alt pull priced (added to the ladder)
+  goalie?: OppGoalie | null;                                          // NHL: tonight's opposing goalie (display only)
 }
 export interface ScreenDefense { inTier: (team: string | null, tier: OppTier) => boolean; rank: number | null; tier: string | null; text: string } // rank: 1 = the best defense
 export interface ScreenRow {
@@ -58,6 +60,7 @@ export interface ScreenRow {
   bookLine: number | null; cushion: number | null; entry: any | null; odds: number | null; edge: number | null;
   price: LinePrice | null; gameTimeIso: string | null;
   oppRank: number | null; oppTier: string | null; oppText: string;
+  goalie: OppGoalie | null;
 }
 
 /** the Lab filter a rule's sample means, for one player (venue "tonight" resolves to his spot tonight) */
@@ -97,7 +100,7 @@ export function screen(subjects: ScreenSubject[], rule: ScreenRule, defense: (op
           const chk = priceCheck(real, odds);
           return { key: `${s.gamePk}|${s.pid}|${market}|${side}|${line}`, pid: s.pid, name: s.name, game: s.game, gamePk: s.gamePk, opp: s.opp, market, side, line, hits, n, rate, real, range: wilson(hits, n), avg,
             bookLine, cushion, entry: p && p.fromBoard ? p.fromBoard : null, odds, edge: chk ? chk.edge : null, price: p && p.odds != null ? p : null, gameTimeIso: s.gameTimeIso || null,
-            oppRank: def ? def.rank : null, oppTier: def ? def.tier : null, oppText: def ? def.text : "" };
+            oppRank: def ? def.rank : null, oppTier: def ? def.tier : null, oppText: def ? def.text : "", goalie: s.goalie || null };
         };
         if (rule.lineMode === "book") {
           for (const line of book.keys()) {

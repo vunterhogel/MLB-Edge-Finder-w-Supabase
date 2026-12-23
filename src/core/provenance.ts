@@ -12,7 +12,7 @@
                       "book-implied"    one side only and no de-vig possible: still carries the hold
      ref            that reference probability
      effW           the effective weight on the model's lean: modelP = ref + effW x (raw - ref). 0 = market only
-     validation     "pre-registered"  frozen weights under a prospective test (NBA v6.4 until the 12/22 review)
+     validation     "pre-registered"  weights under a pre-registered prospective test (NBA v6.5, 12/23 to 1/12)
                     "market-only"     no model weight in production (the lean is still projected, logged, scored)
                     "unvalidated"     a market the engine has no configured weight for: priced at the market
                     "legacy"          weights from before the validation gate (MLB, off-season)
@@ -49,6 +49,9 @@ export type ProbabilityPolicy = {
   validation: (type: string, effW: number | null) => string;
   // Option A shadow: the weight the shadow policy would use for a market (null = no shadow), and its label
   shadowKeep?: ((type: string) => number | null) | null;
+  // optional: the full shadow probability, for engines whose weight isn't a plain ref + k x lean (NBA's disagreement
+  // weight). Takes precedence over shadowKeep.
+  shadowFn?: ((e: any, ref: number) => number | null) | null;
   shadowLabel?: string | null;
   // markets priced from a one-sided ("Yes" only) price
   oneSided?: Set<string>;
@@ -79,7 +82,9 @@ export function effectiveWeight(modelP, rawP, ref) {
 
 // what the shadow policy would have priced this row at (same anchor as production)
 export function shadowProbability(e, policy, ref) {
-  if (!policy || !policy.shadowKeep || e.rawModelP == null || ref == null) return null;
+  if (!policy || e.rawModelP == null || ref == null) return null;
+  if (policy.shadowFn) { const p = policy.shadowFn(e, ref); return p == null ? null : clamp(p, 0.001, 0.999); }
+  if (!policy.shadowKeep) return null;
   const k = policy.shadowKeep(e.type);
   if (k == null) return null;
   return clamp(ref + k * (Number(e.rawModelP) - ref), 0.001, 0.999);

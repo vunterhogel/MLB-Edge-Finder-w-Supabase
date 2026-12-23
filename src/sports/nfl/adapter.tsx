@@ -184,6 +184,9 @@ function trendSubjects(g, d) {
 /* ---------------- Slate: what the shared game panel shows for a football game ---------------- */
 const game = {
   subtitle: (g) => (g.venue || "TBD") + (g.awayRec || g.homeRec ? ` · ${g.awayRec || "—"} / ${g.homeRec || "—"}` : ""),
+  // expected vs confirmed: the player list is ESPN's depth chart plus the injury report. Inactives come out about
+  // 90 minutes before kickoff and aren't in our data, so pregame it's always "expected" (MLB's "pending").
+  statusLabel: (g) => (g.status === "SCHEDULED" ? { t: "Starters expected", k: "", title: "Players are ESPN's depth chart plus the injury report. Inactives come out about 90 minutes before kickoff and aren't in our data, so check them before betting." } : null),
   finalSuffix: (g) => (g.period && g.period > 4 ? "/OT" : ""),
   liveLabel: (g) => `${g.period > 4 ? "OT" : `Q${g.period}`} ${g.clock || ""}`,
 };

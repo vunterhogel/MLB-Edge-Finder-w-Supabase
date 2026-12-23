@@ -591,6 +591,20 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   const dvp = dvpSrc && dvpSrc.src ? dvpSrc.src : null;
   const dvpSeason = useMemo(() => seasonTable(dvp, dvpMode), [dvp, dvpMode]);
   // where tonight's opponent ranks against a player's position for one market: { most, n, cell, text } or null
+  // NHL: the goalie a skater faces tonight (sport.lab.oppGoalie), shown in the Lab, the screener and Trends rows
+  const oppGoalieOf = useCallback((d, isHome) => (sport.lab && sport.lab.oppGoalie ? sport.lab.oppGoalie(d, isHome) : null), [sport]);
+  // NHL Opp D table: each team's goalie tonight (full numbers once the game is loaded, else ESPN's name and status)
+  const todayGoalies = useMemo(() => {
+    if (!(sport.lab && sport.lab.oppGoalie)) return {};
+    const out = {};
+    const basic = (x) => (x ? { name: x.name, id: x.id, confirmed: /CONFIRM/i.test(String(x.status || "")), role: null, rawSvPct: null, svPct: null, lgSvPct: 0.9, starts: null } : null);
+    for (const g of games) {
+      const d = detail[g.pk], ok = d && d.ready;
+      out[g.away] = (ok && oppGoalieOf(d, true)) || basic(g.awayGoalie);
+      out[g.home] = (ok && oppGoalieOf(d, false)) || basic(g.homeGoalie);
+    }
+    return out;
+  }, [sport, games, detail, oppGoalieOf]);
   const defenseFor = useCallback((opp, pos, market, pid = null) => {
     if (!dvp || !dvpSeason || !opp) return null;
     const posKey = dvp.playerPos(pos, dvpSeason.mode.key, pid) || (dvpSeason.mode.key !== "group" ? dvp.playerPos(pos, "group", pid) : null);
@@ -626,6 +640,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
           const df = defenseFor(card.opp, card.pos, type, t.pid);
           card.oppRank = df && df.rank != null ? df.rank : null; card.oppN = df ? df.n : null; card.oppTier = df && df.cell ? df.cell.tier : null; card.oppText = df ? df.text : "";
           card.oppSoft = card.oppRank; // a higher rank is a softer defense: sorting it high to low puts the softest first
+          card.goalie = oppGoalieOf(d, t.isHome); // NHL: tonight's opposing goalie (display only)
           // Trend Lab: the toughest line he clears at the target rate over the same last-N games
           if (sport.lab) {
             const lg = labGames((d.gamelogs && d.gamelogs[t.pid]) || [], (d.priorGamelogs && d.priorGamelogs[t.pid]) || [], sport.lab.value, type, sport.lab.meta);
@@ -641,7 +656,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       }
     }
     return out;
-  }, [games, detail, boardEntries, trendRecentN, labTarget, defenseFor]);
+  }, [games, detail, boardEntries, trendRecentN, labTarget, defenseFor, oppGoalieOf]);
   // the Trend Lab drawer's player: his game rows (this season and, when loaded, last), his markets and the opponent
   const labSubject = useMemo(() => {
     if (!labOpen || !sport.lab) return null;
@@ -649,9 +664,9 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     if (!g || !d || !d.ready) return null;
     const t = sport.trendSubjects(g, d).find((x) => String(x.pid) === labOpen.pid);
     if (!t) return null;
-    return { name: t.player.name, pid: String(t.pid), pos: t.player.pos || null, game: `${g.away}@${g.home}`, gamePk: String(g.pk), gameTimeIso: g.gameTimeIso || null, opp: t.isHome ? g.away : g.home, isHome: t.isHome, props: t.props,
+    return { name: t.player.name, pid: String(t.pid), pos: t.player.pos || null, game: `${g.away}@${g.home}`, gamePk: String(g.pk), gameTimeIso: g.gameTimeIso || null, opp: t.isHome ? g.away : g.home, isHome: t.isHome, props: t.props, goalie: oppGoalieOf(d, t.isHome),
       cur: (d.gamelogs && d.gamelogs[t.pid]) || [], prior: (d.priorGamelogs && d.priorGamelogs[t.pid]) || [] };
-  }, [labOpen, games, detail, sport]);
+  }, [labOpen, games, detail, sport, oppGoalieOf]);
   // the screener's players: every loaded game's trend subjects, with their game rows per market (built lazily)
   // and the Board's lines per market
   const priceVer = usePrices();   // a typed price or an alt pull re-runs the screener
@@ -667,14 +682,14 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
         const gm = new Map(), bk = new Map();
         const mine = entries.filter((e) => String(e.playerId) === String(t.pid));
         const pc = (m) => ({ sport: sport.id, date, pid: String(t.pid), name: t.player.name, gamePk: String(g.pk), market: m });
-        out.push({ pid: String(t.pid), name: t.player.name, game: `${g.away}@${g.home}`, gamePk: String(g.pk), gameTimeIso: g.gameTimeIso || null, opp: t.isHome ? g.away : g.home, isHome: t.isHome, pos: (t.player && t.player.pos) || null, props: t.props,
+        out.push({ pid: String(t.pid), name: t.player.name, game: `${g.away}@${g.home}`, gamePk: String(g.pk), gameTimeIso: g.gameTimeIso || null, opp: t.isHome ? g.away : g.home, isHome: t.isHome, pos: (t.player && t.player.pos) || null, props: t.props, goalie: oppGoalieOf(d, t.isHome),
           price: (m, side, line, be) => linePrice(pc(m), side, line, be), altLines: (m, side) => altLinesOf(pc(m), side),
           games: (m) => { if (!gm.has(m)) gm.set(m, labGames(cur, prior, sport.lab.value, m, sport.lab.meta)); return gm.get(m); },
           book: (m) => { if (!bk.has(m)) { const x = new Map(); for (const e of mine) if (e.type === m) { const l = Number(e.line); const o = x.get(l) || {}; o[e.side] = e; x.set(l, o); } bk.set(m, x); } return bk.get(m); } });
       }
     }
     return out;
-  }, [sport, tab, games, detail, boardEntries, date, priceVer]);
+  }, [sport, tab, games, detail, boardEntries, date, priceVer, oppGoalieOf]);
   const yesNoFn = useCallback((t) => !!(isYesNoType && isYesNoType(t)), [isYesNoType]);
   const screenDefense = useCallback((opp, pos, market, pid) => defenseFor(opp, pos, market, pid), [defenseFor]);
   const labEntries = useMemo(() => (labSubject ? boardEntries.filter((e) => String(e.playerId) === labSubject.pid && String(e.gamePk) === labSubject.gamePk) : []), [labSubject, boardEntries]);
@@ -936,7 +951,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
                       <span className="at">at</span>
                       <Team sport={sport.id} ab={g.home} lg /><span className={cx("num", fin && g.homeScore < g.awayScore && "lose")}>{scored ? g.homeScore : ""}</span>
                     </div>
-                    <div className="hide-s"><Chip s={g.status} /></div>
+                    <div className="hide-s"><Chip s={g.status} label={sport.game.statusLabel ? sport.game.statusLabel(g) : null} /></div>
                     <div className="hide-s mid trunc">{g.manual ? "Added by hand" : sport.game.subtitle(g)}</div>
                     <div className="game-actions" onClick={(e) => e.stopPropagation()}>
                       <span className="hide-s">{trackedByGame[g.pk] ? <Badge kind="accent" title={`${trackedByGame[g.pk]} open tracked bet${trackedByGame[g.pk] === 1 ? "" : "s"} on this game`}>{trackedByGame[g.pk]} tracked</Badge> : null}</span>
@@ -1081,7 +1096,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
             subjects={screenSubjects} loadedGames={gamesReady} totalGames={games.filter((g) => !g.manual).length} onLoadAll={() => loadTrendsForGames(games)} loadingAll={!!trendBulkLoading}
             defense={screenDefense} yesNo={yesNoFn} trackedKeys={trackedKeys} onTrack={trackLab} onUntrack={untrackBet} onOptimize={sendToOptimizer}
             onOpenLab={(r, rule) => { const su = screenSubjects.find((x) => x.pid === r.pid && x.gamePk === r.gamePk); setLabOpen({ pk: String(r.gamePk), pid: String(r.pid), market: r.market, side: r.side, line: r.line, filter: ruleFilter(rule, su ? su.isHome : true) }); }} /> :
-          trendsView === "defense" && sport.dvp ? <DvpView src={dvp} loading={dvpLoading || !dvpSrc} modeKey={dvpSeason ? dvpSeason.mode.key : dvpMode} onMode={setDvpMode} todayTeams={Object.fromEntries(games.flatMap((g) => [[g.home, `vs ${g.away}`], [g.away, `at ${g.home}`]]))} /> : <>
+          trendsView === "defense" && sport.dvp ? <DvpView src={dvp} loading={dvpLoading || !dvpSrc} modeKey={dvpSeason ? dvpSeason.mode.key : dvpMode} onMode={setDvpMode} todayTeams={Object.fromEntries(games.flatMap((g) => [[g.home, `vs ${g.away}`], [g.away, `at ${g.home}`]]))} todayGoalies={todayGoalies} /> : <>
           <div className="bar">
             <SearchField value={trendSearch} onChange={setTrendSearch} placeholder="Search player or team" />
             <Select label="Market" value={trendCatFilter} onChange={setTrendCatFilter} options={[["all", "All markets"], ...TREND_PROPS.map((t) => [t, t])]} />
@@ -1163,7 +1178,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
             {analysisProfile && !analysisLoading ? (
               <PlayerAnalysis
                 view={sport.playerView({ profile: analysisProfile, spot: analysisSpot, detail: analysisDetail, projections: analysisProjections })}
-                rowCfg={rowCfg} sportId={sport.id}
+                rowCfg={rowCfg} sportId={sport.id} statusLabel={sport.game.statusLabel || null}
                 profile={analysisProfile} spot={analysisSpot} detail={analysisDetail}
                 projections={analysisProjections} boardEntries={analysisBoardEntries} boardGameCount={analysisBoardGameCount}
                 bookLabel={BOOK_LABELS[book] || book} oddsLoading={oddsLoading}

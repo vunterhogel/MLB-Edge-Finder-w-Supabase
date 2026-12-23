@@ -143,7 +143,7 @@ export function PlayerAnalysisIntro({ games, boardEntries = [], intro, sportId, 
   );
 }
 
-export function PlayerAnalysis({ view, profile, spot, detail, projections, boardEntries, boardGameCount, bookLabel, oddsLoading, oddsReady, onFetchOdds, trackedKeys, onTrack, onUntrack, rowCfg, sportId }) {
+export function PlayerAnalysis({ view, profile, spot, detail, projections, boardEntries, boardGameCount, bookLabel, oddsLoading, oddsReady, onFetchOdds, trackedKeys, onTrack, onUntrack, rowCfg, sportId, statusLabel = null }) {
   const p = profile.player;
   const hasSlate = !!spot;
   const slateReady = hasSlate && detail && detail.ready;
@@ -161,7 +161,7 @@ export function PlayerAnalysis({ view, profile, spot, detail, projections, board
       <div className="row" style={{ gap: 14, alignItems: "flex-start" }}>
         {view.headshot && imgOk ? <img src={view.headshot} alt="" className="avatar lg" onError={() => setImgOk(false)} /> : <span className="avatar lg">{initials}</span>}
         <div className="grow">
-          <div className="row wrap"><h2 className="wide" style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{p.name}</h2>{hasSlate ? <Chip s={spot.game.status} /> : <Badge>Not on the selected slate</Badge>}</div>
+          <div className="row wrap"><h2 className="wide" style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{p.name}</h2>{hasSlate ? <Chip s={spot.game.status} label={statusLabel ? statusLabel(spot.game) : null} /> : <Badge>Not on the selected slate</Badge>}</div>
           <div className="mid" style={{ marginTop: 2 }}>{view.subtitle}</div>
         </div>
       </div>

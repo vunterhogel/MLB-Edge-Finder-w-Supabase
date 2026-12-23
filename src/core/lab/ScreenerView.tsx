@@ -10,6 +10,7 @@ import { BUILT_IN_RULES, DEFAULT_RULE, describeRule, screen } from "./screener";
 import type { ScreenDefense, ScreenRule, ScreenRow, ScreenSubject } from "./screener";
 import { OPP_TIERS, ordinal } from "./dvp";
 import { labEntry } from "./prices";
+import { GoalieTag, withGoalie } from "./GoalieTag";
 
 const pct = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1].map((t) => [String(t), `${Math.round(t * 100)}%`]);
 const numOrNull = (v: string) => (v === "" || isNaN(Number(v)) ? null : Number(v));
@@ -126,14 +127,14 @@ export function ScreenerView({ sportId, markets, timeLabel, hasDefense, subjects
               return (
                 <tr key={r.key}>
                   <td><button type="button" className="name trunc linkbtn" style={{ maxWidth: 180 }} onClick={() => onOpenLab(r, rule)} title="Open his ladder in the Trend Lab with this rule's sample">{r.name}</button>
-                    <div className="show-s sub"><b>{sideWord(r)}</b> {r.market}{r.oppRank != null ? <> · <span className={cx("nw", r.oppTier ? `opp-${r.oppTier}` : "")}>{r.opp} D {ordinal(r.oppRank)}</span></> : null}{r.odds != null ? <> · <span className="nw"><span className="num">{fOdds(r.odds)}</span>{r.edge != null ? <> <span className={cx("num", tone(r.edge))}>{fSigned(r.edge)}</span></> : null}</span></> : null}</div></td>
+                    <div className="show-s sub"><b>{sideWord(r)}</b> {r.market}{r.oppRank != null ? <> · <span className={cx("nw", r.oppTier ? `opp-${r.oppTier}` : "")}>{r.opp} D {ordinal(r.oppRank)}</span></> : null}{r.goalie ? <> · <GoalieTag inline g={r.goalie} /></> : null}{r.odds != null ? <> · <span className="nw"><span className="num">{fOdds(r.odds)}</span>{r.edge != null ? <> <span className={cx("num", tone(r.edge))}>{fSigned(r.edge)}</span></> : null}</span></> : null}</div></td>
                   <td className="hide-s hide-t"><GameTag sport={sportId} game={r.game} /></td>
                   <td className="pick hide-s"><b>{sideWord(r)}</b> <span className="mid">{r.market}</span></td>
                   <td className="r num"><span className="mid">{r.hits}/{r.n}</span> {fPct(r.rate, 0)}</td>
                   <td className="r num" style={{ fontWeight: 640 }} title={r.range ? `Range ${fPct(r.range[0], 0)} to ${fPct(r.range[1], 0)}` : ""}>{fPct(r.real, 0)}</td>
                   <td className="r num hide-s hide-t">{r.bookLine != null ? (yesNo(r.market) ? "Yes" : lineStr(r.bookLine)) : <span className="dim">–</span>}</td>
                   {find ? <td className={cx("r num hide-s", r.cushion != null ? (r.cushion > 0 ? "pos" : r.cushion < 0 ? "neg" : "mid") : "dim")}>{r.cushion != null ? `${r.cushion > 0 ? "+" : ""}${Number(r.cushion.toFixed(1))}` : "–"}</td> : null}
-                  {hasDefense ? <td className={cx("r num hide-s", r.oppTier ? `opp-${r.oppTier}` : "dim")} title={r.oppText}>{r.oppRank != null ? ordinal(r.oppRank) : "–"}</td> : null}
+                  {hasDefense ? <td className={cx("r num hide-s", r.oppTier ? `opp-${r.oppTier}` : "dim")} title={withGoalie(r.oppText, r.goalie, "")}>{r.oppRank != null ? ordinal(r.oppRank) : "–"}<GoalieTag g={r.goalie} /></td> : null}
                   <td className="r num hide-s">{r.odds != null ? <>{fOdds(r.odds)}{r.price && SRC[r.price.src || ""] ? <div className="note">{SRC[r.price.src || ""]}</div> : null}</> : <span className="dim">–</span>}</td>
                   <td className={cx("r num hide-s", r.edge != null ? tone(r.edge) : "dim")} style={{ fontWeight: 620 }} title={r.odds != null ? `At ${fOdds(r.odds)}` : "No price yet: open the Lab to price this line"}>{r.edge != null ? fSigned(r.edge) : "–"}</td>
                   <td className="r"><span className="row" style={{ gap: 4, justifyContent: "flex-end" }}>

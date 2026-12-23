@@ -308,6 +308,7 @@ button.name:hover { color: var(--accent); text-decoration: underline; text-under
 .opp-soft { color: var(--pos); font-weight: 650; } .opp-weak { color: color-mix(in srgb, var(--pos) 70%, var(--ink-2)); }
 .opp-tough { color: var(--neg); font-weight: 650; } .opp-solid { color: color-mix(in srgb, var(--neg) 70%, var(--ink-2)); } .opp-mid { color: var(--ink-2); }
 .lab-matchup { font-size: 13px; margin-top: 2px; }
+.g-tag { font-size: 11px; line-height: 1.15; margin-top: 1px; font-weight: 500; } .note.g-tag.pos { color: var(--pos); } .note.g-tag.neg { color: var(--neg); }
 .dvp-cell { white-space: nowrap; }
 .dvp-cell.t-soft { background: color-mix(in srgb, var(--pos) 19%, transparent); } .dvp-cell.t-weak { background: color-mix(in srgb, var(--pos) 8%, transparent); }
 .dvp-cell.t-tough { background: color-mix(in srgb, var(--neg) 19%, transparent); } .dvp-cell.t-solid { background: color-mix(in srgb, var(--neg) 8%, transparent); }

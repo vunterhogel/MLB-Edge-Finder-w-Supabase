@@ -5,6 +5,8 @@ import React, { useMemo, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { Badge, Btn, Seg, Select, Switch, Team, Th, cx } from "../../ui/kit";
 import { buildDvp, describeCell, ordinal } from "./dvp";
+import { GoalieTag } from "./GoalieTag";
+import type { OppGoalie } from "./goalie";
 
 export interface DvpSource {
   sport: string; stats: { key: string; label: string; short?: string; side?: string; minor?: boolean }[]; recentN: number; recentLabel: string; paceAdj: boolean;
@@ -20,7 +22,8 @@ export function seasonTable(src: DvpSource | null, modeKey: string) {
   return { mode, table: buildDvp(mode.rows, mode.positions, src.stats, { window: "season" }) };
 }
 
-export function DvpView({ src, loading, modeKey, onMode, todayTeams }: { src: DvpSource | null; loading: boolean; modeKey: string; onMode: (m: string) => void; todayTeams: Record<string, string> }) {
+// todayGoalies (NHL): the goalie each team playing today puts in net, so shooters facing that team see who's in goal
+export function DvpView({ src, loading, modeKey, onMode, todayTeams, todayGoalies = {} }: { src: DvpSource | null; loading: boolean; modeKey: string; onMode: (m: string) => void; todayTeams: Record<string, string>; todayGoalies?: Record<string, OppGoalie | null> }) {
   const mode = src ? src.modes.find((m) => m.key === modeKey) || src.modes[0] : null;
   const [pos, setPos] = useState<string | null>(null);
   const [win, setWin] = useState<"season" | "recent">("season");
@@ -77,7 +80,7 @@ export function DvpView({ src, loading, modeKey, onMode, todayTeams }: { src: Dv
               const row = table.cells[t][P.key], g = row[stats[0] ? stats[0].key : ""];
               return (
                 <tr key={t}>
-                  <td><span className="row" style={{ gap: 8 }}><Team sport={src.sport} ab={t} />{todayTeams[t] ? <Badge title={`Plays today: ${todayTeams[t]}`}>today</Badge> : null}</span></td>
+                  <td><span className="row" style={{ gap: 8 }}><Team sport={src.sport} ab={t} />{todayTeams[t] ? <Badge title={`Plays today: ${todayTeams[t]}`}>today</Badge> : null}{todayGoalies[t] ? <span className="note hide-s"><GoalieTag inline g={todayGoalies[t]} /></span> : null}</span></td>
                   <td className="r num mid hide-s">{g ? g.games : "–"}</td>
                   {stats.map((s) => { const c = row[s.key], nn = table.teams.filter((x) => table.cells[x][P.key][s.key]?.perGame != null).length;
                     return <td key={s.key} className={cx("r num dvp-cell", c && c.tier ? `t-${c.tier}` : "", s.key === sk.k ? "" : "hide-s", s.key !== sk.k && s.minor && "hide-t")} title={c ? `${t} ${describeCell(c, nn, s.label, P.label.toLowerCase(), offense(s))}` : ""}>{c && c.perGame != null ? c.perGame.toFixed(1) : "–"}<span className="dvp-rank">{c && c.rank != null ? ordinal(c.rank) : ""}</span></td>; })}

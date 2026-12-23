@@ -25,7 +25,8 @@ export const STATUS = {
   FINAL: { t: "Final", k: "" },
   MANUAL: { t: "Manual", k: "line" },
 };
-export function Chip({ s }) { const m = STATUS[s] || STATUS.SCHEDULED; return <Badge kind={m.k}>{s === "LIVE" ? <span className="dot" /> : null}{m.t}</Badge>; }
+// label: a sport's own pregame wording (sport.game.statusLabel), e.g. NHL "Goalies expected" / "Goalies confirmed"
+export function Chip({ s, label = null }: { s: string; label?: { t: string; k: string; title?: string } | null }) { const m = label || STATUS[s] || STATUS.SCHEDULED; return <Badge kind={m.k} title={(m as any).title}>{s === "LIVE" ? <span className="dot" /> : null}{m.t}</Badge>; }
 
 // column headings for each sport's lineup stat line (the adapter's row.stat string, split on its separators)
 const LINEUP_HEADERS = { mlb: ["AVG", "OPS"], nba: ["MIN", "PTS", "REB", "AST", "3PM"], nhl: ["GP", "G-A-P", "SOG", "TOI"] };

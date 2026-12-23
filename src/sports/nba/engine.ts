@@ -13,7 +13,7 @@ export function probabilityOver(family, line, side, seed, params) {
 // per-market calibration: DAY-1 PRIOR. No settled-bet history for basketball yet, so every
 // category starts at a conservative, uniform "trust the market a lot" weight — same posture
 // NFL launched with. Retune per-category from the Stats tab; don't hand-tune from vibes.
-export const MODEL_VERSION = "nba-v6.4-2026-11-30";   // v6.4: props conditional on playing, blowout minutes half weight, stl/blk/ast rate calibration, weights refit. v6.3: priced against the market consensus of other books (core/consensus.ts). v6.2: weights = measured information of the model lean (all 0 for now). v6.1: calibration refit (one-sided de-vig, disagreement-aware weights, OUT not priced). Bump on every model change (part of every board-log id). v3: opponent defense by position + real pace (matchups.ts). v4: role/minutes model, fitted spreads, points shape. v5: role settings refit on two seasons (bench minutes), DD/TD sim refit, fitted CALIB_KEEP. v6: starter signal = started his last game (+ depth-chart spot starters), role settings refit on that signal, steals/blocks shrink
+export const MODEL_VERSION = "nba-v6.5-2026-12-22";   // v6.5: weights only, a uniform 0.10 on every player prop (projections and raw probabilities identical to v6.4). v6.4: props conditional on playing, blowout minutes half weight, stl/blk/ast rate calibration, weights refit. v6.3: priced against the market consensus of other books (core/consensus.ts). v6.2: weights = measured information of the model lean (all 0 for now). v6.1: calibration refit (one-sided de-vig, disagreement-aware weights, OUT not priced). Bump on every model change (part of every board-log id). v3: opponent defense by position + real pace (matchups.ts). v4: role/minutes model, fitted spreads, points shape. v5: role settings refit on two seasons (bench minutes), DD/TD sim refit, fitted CALIB_KEEP. v6: starter signal = started his last game (+ depth-chart spot starters), role settings refit on that signal, steals/blocks shrink
 
 /* v5: fitted on the 10/28-11/11 board logs (21.4k prop rows, 110 games), using v5's own probabilities for those
    games: the weight on the model that best predicts results by log-loss, rounded to 0.05. 0 = the model's lean
@@ -50,18 +50,32 @@ export const ONE_SIDED_GAMMA = { "Double-Double": 1.20, "Triple-Double": 1.32 };
    Threes -0.54 +/- 0.22 (the lean points the wrong way: planned rebuild of the threes probability), the rest
    near 0. Empirical-Bayes shrunk, rounded to 0.05. These came from probabilities with the availability bug in
    them (fixed in v6.4), so refit after a week of v6.4 rows. */
-export const CALIB_KEEP = {
+/* v6.5 (2026-12-22 checkpoint, tools/replay/reports/boardlog-nba-2026-12-22.md). The pre-registered v6.4 weights
+   failed their screen (weighted markets +0.454 +/- 0.333, lower bound -0.093 vs 0.048): Assists, the largest weight,
+   went +0.83 / -0.73 / -1.44 by week. The lean over all props held steady: pooled +0.472 +/- 0.215 (weeks +0.53,
+   +0.52, +0.58), between-market sd 0.16 (per-market differences mostly noise), and it predicts DK's move to the
+   T-30 price in every market (+0.054 +/- 0.008). So v6.5 drops the per-market choice: 0.10 on every player prop,
+   game lines stay 0. Pre-registered prospective test 12/23-1/12; shadow = a uniform 0.20 (the next step); rollback
+   = v6.4 (CALIB_KEEP_V64). Uniform was chosen after seeing the data, which is why it gets a fresh window. */
+export const CALIB_KEEP_V64 = {
   "Points": 0.10, "Rebounds": 0.00, "Assists": 0.15, "Three-Pointers Made": 0.00, "Steals": 0.05, "Blocks": 0.00, "Turnovers": 0.00,
   "Pts+Reb+Ast": 0.10, "Pts+Reb": 0.00, "Pts+Ast": 0.00, "Reb+Ast": 0.05, "Blocks+Steals": 0.00,
   "Double-Double": 0.00, "Triple-Double": 0.00, "Spread": 0.00, "Total": 0.00, "Moneyline": 0.00,
 };
+export const PROP_WEIGHT_V65 = 0.10, SHADOW_PROP_WEIGHT_V65 = 0.20;
+const GAME_LINE_TYPES = new Set(["Spread", "Total", "Moneyline"]);
+export const CALIB_KEEP = Object.fromEntries(Object.keys(CALIB_KEEP_V64).map((t) => [t, GAME_LINE_TYPES.has(t) ? 0 : PROP_WEIGHT_V65]));
 export const CALIB_KEEP_DEFAULT = 0.0;
 export function keepFor(type) { return (type != null && CALIB_KEEP[type] != null) ? CALIB_KEEP[type] : CALIB_KEEP_DEFAULT; }
 const NO_TAU = new Set(["Double-Double", "Triple-Double", "Spread", "Total", "Moneyline"]);
 export function calibrateToMarket(p, market, type, proj = null, line = null) {
+  return calibrateWithKeep(keepFor(type), p, market, type, proj, line);
+}
+// the same calibration at any weight (the v6.5 shadow prices it at 0.20)
+export function calibrateWithKeep(keep, p, market, type, proj = null, line = null) {
   if (p == null || market == null) return p;
   const w = proj == null || NO_TAU.has(type) ? 1 : disagreementWeight(proj, line, CALIB_TAU);
-  return clamp(market + keepFor(type) * w * (p - market), 0.001, 0.999);
+  return clamp(market + keep * w * (p - market), 0.001, 0.999);
 }
 
 /* ============================================================

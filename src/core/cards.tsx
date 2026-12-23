@@ -5,6 +5,7 @@ import { Check, Plus } from "lucide-react";
 import { impliedProb, suggestedUnits } from "./math";
 import { projMeta } from "./ui";
 import { ordinal } from "./lab/dvp";
+import { GoalieTag, withGoalie } from "./lab/GoalieTag";
 import { Badge, Btn, Edge, Expander, GameTag, HBar, cap, cx, fDelta, fOdds, fPct, fSigned, pickLabel, tone } from "../ui/kit";
 
 export function TrackBtn({ tracked, onTrack, onUntrack = null, compact = false }) {
@@ -140,13 +141,13 @@ export function TrendRow({ c, entry, sportId, cfg, tracked, onTrack, onUntrack =
   const at = c.atTarget == null ? null : yn ? (c.side === "over" ? "Yes" : "No") : `${c.side === "over" ? "o" : "u"}${Number(Number(c.atTarget).toFixed(1))}`;
   return (
     <tr>
-      <td>{open ? <button type="button" className="name trunc linkbtn" style={{ maxWidth: 180 }} title="Open his ladder in the Trend Lab" onClick={open}>{c.name}</button> : <span className="name">{c.name}</span>}<div className="show-s sub"><b>{pick}</b> {c.type}{c.oppRank != null ? <> · <span className={cx("nw", c.oppTier ? `opp-${c.oppTier}` : "")}>{c.opp} D {ordinal(c.oppRank)}</span></> : null}</div></td>
+      <td>{open ? <button type="button" className="name trunc linkbtn" style={{ maxWidth: 180 }} title="Open his ladder in the Trend Lab" onClick={open}>{c.name}</button> : <span className="name">{c.name}</span>}<div className="show-s sub"><b>{pick}</b> {c.type}{c.oppRank != null ? <> · <span className={cx("nw", c.oppTier ? `opp-${c.oppTier}` : "")}>{c.opp} D {ordinal(c.oppRank)}</span></> : null}{c.goalie ? <> · <GoalieTag inline g={c.goalie} /></> : null}</div></td>
       <td className="hide-s"><GameTag sport={sportId} game={c.game} /></td>
       <td className="pick hide-s">{open ? <button type="button" className="linkbtn" title="Open this ladder in the Trend Lab" onClick={open}><b>{pick}</b> <span className="mid">{c.type}</span></button> : <><b>{pick}</b> <span className="mid">{c.type}</span></>}{c.sourced !== "book" ? <> <span className="quiet" title="No book line pulled yet. This line is set from the player's own recent results.">no book line</span></> : null}</td>
       <td className="r num hide-s hide-m">{c.odds != null ? fOdds(c.odds) : "–"}</td>
       <td className="r"><Rate s={c.recentForm} /></td>
       <td className="r num" title={at ? `The toughest line he cleared at least ${Math.round(target * 100)}% of the time over the same games${c.cushion != null && !yn ? ` (${c.cushion >= 0 ? "+" : ""}${Number(c.cushion.toFixed(1))} vs this line)` : ""}` : `No line cleared ${Math.round(target * 100)}% of the time`}>{at ? <><b>{at}</b>{c.cushion != null && !yn && Math.abs(c.cushion) > 1e-9 ? <span className={cx("lab-cush", c.cushion > 0 ? "pos" : "neg")}>{c.cushion > 0 ? "+" : ""}{Number(c.cushion.toFixed(1))}</span> : null}</> : <span className="dim">–</span>}</td>
-      <td className={cx("r num hide-s", c.oppTier ? `opp-${c.oppTier}` : "dim")} title={c.oppText || "No defense-vs-position number for this market"}>{c.oppRank != null ? ordinal(c.oppRank) : "–"}</td>
+      <td className={cx("r num hide-s", c.oppTier ? `opp-${c.oppTier}` : "dim")} title={withGoalie(c.oppText, c.goalie, "No defense-vs-position number for this market")}>{c.oppRank != null ? ordinal(c.oppRank) : "–"}<GoalieTag g={c.goalie} /></td>
       <td className="r hide-s hide-t"><Rate s={c.vsOpp} tag={c.opp || null} /></td>
       <td className="r hide-s hide-m"><Rate s={c.homeAway} tag={c.isHome ? "Home" : "Away"} /></td>
       <td className="r num hide-s hide-m hide-l">{entry ? fPct(entry.modelP) : "–"}</td>

@@ -6,10 +6,19 @@ Established December 1, 2026 by the joint plan (Hunter, ChatGPT, Claude). This f
 
 | Sport | Engine version | Production probability | Model weight | Shadow policy | Status |
 |---|---|---|---|---|---|
-| NBA | `nba-v6.4-2026-11-30` (frozen) | Consensus + frozen v6.4 lean | Points 0.10, Assists 0.15, Steals 0.05, PRA 0.10, Reb+Ast 0.05, with the disagreement weight; all others 0 | None | Pre-registered prospective test; 12/22 is an evaluation checkpoint, not an automatic promotion |
+| NBA | `nba-v6.5-2026-12-22` | Consensus + v6.5 lean | 0.10 on every player prop, with the disagreement weight; game lines 0 | A uniform 0.20 in the same form (`nba-uniform-0.20`) | Pre-registered prospective test 12/23 to 1/12 (rollback: v6.4) |
 | NHL | `nhl-v3.6-2026-12-01` | DK no-vig; the consensus is logged (`fairP`) but not the anchor | 0 everywhere (unknown markets 0, labeled unvalidated) | v3.4 weights (0.08 skater props), logged as `shadowP` | Market-only |
 | NFL | `nfl-v4.5-2026-12-01` | DK no-vig (Anytime TD: one-sided de-vig); the consensus is logged but not the anchor | 0 everywhere | v4.3 weights (0.05-0.15), logged as `shadowP` | Market-only |
 | MLB | unchanged | Legacy weights | Legacy | None | Legacy (off-season replay planned) |
+
+**12/22 checkpoint** (`tools/replay/reports/boardlog-{nba,nhl}-2026-12-22.md`, project doc `model-review-2026-12-22-checkpoint.md`):
+
+- **NBA v6.4 weights:** failed the pre-registered screen (weighted markets +0.454 ± 0.333, lower bound −0.093 vs 0.048). Assists, the largest weight, turned negative in weeks 2 and 3.
+- **NBA lean over all props:** pooled +0.472 ± 0.215, steady by week (+0.53, +0.51, +0.58), and it predicts DK's move to the T-30 close in every market (+0.051 ± 0.008). Hence v6.5: one weight, 0.10, on every prop. Uniform was chosen after seeing this data, so v6.5 gets its own prospective window.
+- **NBA consensus anchor:** kept (outcomes −0.03 ± 0.30; DK moves 26% of the gap toward it by T-30).
+- **NHL consensus anchor:** rejected (+0.34 ± 0.43 pooled, −1.69 ± 0.64 in week 3; it overprices longshot overs). NHL stays on DK no-vig with weights 0.
+
+**Line-movement screen (from 12/22).** `boardlog.py` also reports whether the lean at the first DK price predicts DK's own move to the T-30 close. It has far more power than outcomes and is reported at every review. A weight is not promoted on it alone: predicting the move is necessary for an edge, not sufficient. The outcome gate in section 2 still decides.
 
 These rules hold throughout:
 
