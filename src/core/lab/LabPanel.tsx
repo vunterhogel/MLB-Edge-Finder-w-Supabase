@@ -318,7 +318,7 @@ function LabContext({ pc, games, market }: { pc: PlayerContext; games: any[]; ma
     <div className="lab-context">
       {moves.map((m, i) => (
         <div key={i} className="lab-ctx-line" title={m.note || undefined}>
-          <b>{m.season === "offseason" ? `New team: ${m.from} → ${m.to}` : `${/traded|dealt|acquired/i.test(m.note || "") ? "Traded" : "Moved"} ${m.from} → ${m.to}`}</b>
+          <b>{m.season === "offseason" ? `New team: ${m.from} → ${m.to}` : `${/traded|dealt|acquired|trade/i.test(m.note || "") ? "Traded" : /claimed/i.test(m.note || "") ? "Claimed off waivers" : /signed/i.test(m.note || "") ? "Signed" : "Moved"}: ${m.from} → ${m.to}`}</b>
           {m.season === "offseason" ? " (offseason)" : m.at ? `, ${md(m.at)}` : `, between ${md(m.lastOld)} and ${md(m.firstNew)}`}
           {m.season !== "offseason" ? `. ${cur.length ? cur[cur.length - 1].n : 0} game${cur.length && cur[cur.length - 1].n === 1 ? "" : "s"} with ${m.to}` : ""}.
         </div>

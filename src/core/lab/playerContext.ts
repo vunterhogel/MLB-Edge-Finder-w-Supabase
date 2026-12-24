@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { espnSite, jget } from "../espn";
 import { cacheGet, cacheSet, fetchViaProxy } from "../dataProxy";
 import type { LabGame } from "./engine";
-import { exitsFromNews, missedGames, reasonFromBox, reasonsFromNews, stints, teamMoves } from "./context";
+import { adjustForJoins, exitsFromNews, fillStreaks, missedGames, reasonFromBox, reasonsFromNews, stints, teamMoves } from "./context";
 import type { Absence, BoxEntry, Exit, NewsItem, SchedGame, Stint, TeamMove } from "./context";
 
 const SPORTS: Record<string, { path: string; fantasy: string }> = {
@@ -95,7 +95,8 @@ export function usePlayerContext(sportId: string, pid: string, games: LabGame[])
       const schedules: Record<string, SchedGame[]> = {};
       for (const [t, g] of scheds) if (g) schedules[t] = g;
       const scheduled = curTeams.length > 0 && curTeams.every((t) => schedules[t]);
-      let abs = reasonsFromNews(missedGames(st, played, schedules, Date.now()), news || []);
+      const nw = news || [];
+      let abs = fillStreaks(adjustForJoins(reasonsFromNews(missedGames(st, played, schedules, Date.now()), nw), st, nw), games, nw);
       if (!dead) setState({ key, news: news || [], absences: abs, scheduled, failed: news == null && !scheduled, loading: true });
       // box scores, newest first, for absences the news didn't explain
       const todo = abs.filter((a) => !a.source).slice(0, MAX_BOX);
@@ -103,7 +104,7 @@ export function usePlayerContext(sportId: string, pid: string, games: LabGame[])
       const byId = new Map(todo.map((a, i) => [a.eventId, boxes[i]]));
       // a box score that shows him playing means the gamelog lagged: not an absence
       abs = abs.filter((a) => { const b = byId.get(a.eventId); return !(b && b.listed && !b.dnp); })
-        .map((a) => (byId.has(a.eventId) ? reasonFromBox(a, byId.get(a.eventId) || null) : a));
+        .map((a) => (byId.has(a.eventId) ? reasonFromBox(a, byId.get(a.eventId) || null, sportId) : a));
       if (!dead) setState({ key, news: news || [], absences: abs, scheduled, failed: news == null && !scheduled, loading: false });
     })();
     return () => { dead = true; };

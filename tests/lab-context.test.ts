@@ -88,3 +88,55 @@ test("reason words and the team filter", () => {
   const avgs = stintAverages(games as any, stints(games as any));
   assert.deepEqual(avgs.map((s) => [s.team, s.season, s.games, s.avg]), [["LAC", "prior", 1, 7], ["LAC", "cur", 7, 8 + (0 + 1 + 2 + 0 + 1 + 2 + 0) / 7], ["DEN", "cur", 2, 16]]);
 });
+
+/* NFL cases from today's HOU @ PHI slate (real 2026 schedules and news lines, 12/24) */
+import { adjustForJoins, fillStreaks } from "../src/core/lab/context";
+const HOU = ["2026-09-13T17:00Z", "2026-09-20T17:00Z", "2026-09-27T17:00Z", "2026-10-04T17:00Z", "2026-10-11T17:00Z", "2026-10-18T13:30Z", "2026-10-25T17:00Z", "2026-11-08T21:00Z"]
+  .map((d, i) => ({ eventId: `h${i}`, date: d, opp: ["BUF", "CIN", "IND", "DAL", "TEN", "JAX", "NYG", "LAC"][i], home: true, completed: true }));
+const pipe = (games: any[], news: any[], sched: any[]) => {
+  const st = stints(games), played = new Set(games.filter((g: any) => g.season === "cur").map((g: any) => g.eventId));
+  return fillStreaks(adjustForJoins(reasonsFromNews(missedGames(st, played, { "34": sched } as any, NOW), news), st, news), games, news);
+};
+
+test("Tank Dell: one knee absence covers the whole IR stretch, from a note before the season", () => {
+  const games = [G("2026-10-25T17:00Z", "HOU", "34", "h6", 4), G("2026-11-08T21:00Z", "HOU", "34", "h7", 5)].reverse();
+  const news = [
+    { at: "2026-08-30T15:00Z", headline: "Dell (knee) will begin the season on IR with a designation to return, Jonathan M. Alexander of the Houston Chronicle reports." },
+    { at: "2026-10-09T18:00Z", headline: "Dell (knee) has been ruled out for Sunday's game against the Titans." },
+  ];
+  const abs = pipe(games, news, HOU);
+  assert.equal(abs.length, 6);
+  assert.ok(abs.every((a) => a.reason === "knee"), JSON.stringify(abs.map((a) => a.reason)));
+  assert.match(abs.find((a) => a.eventId === "h0")!.note || "", /^Same absence \(6 games\): Dell \(knee\)/);
+});
+
+test("Demercado: Houston games before the waiver claim aren't missed games", () => {
+  const games = [G("2026-09-14T00:20Z", "DAL", "6", "x1", 7), G("2026-09-20T17:00Z", "DAL", "6", "x2", 8), G("2026-11-08T21:00Z", "HOU", "34", "h7", 30)].reverse();
+  const news = [
+    { at: "2026-10-08T18:00Z", headline: "Demercado was waived by the Cowboys on Thursday, Adam Schefter of ESPN  reports." },
+    { at: "2026-10-13T18:00Z", headline: "Dallas signed Demercado to its 53-man roster Tuesday, Tommy Yarrish of the Cowboys' official site reports." },
+    { at: "2026-10-27T18:00Z", headline: "The Cowboys waived Demercado on Tuesday." },
+    { at: "2026-10-28T18:00Z", headline: "The Texans claimed Demercado off waivers Wednesday." },
+  ];
+  assert.deepEqual(pipe(games, news, HOU).map((a) => a.eventId), []);
+  const mv = teamMoves(stints(games as any), news)[0];
+  assert.equal(mv.at, "2026-10-28T18:00Z"); assert.match(mv.note || "", /claimed Demercado off waivers/);
+});
+
+test("Harrison Jr.: the game Houston played the day he was acquired isn't a missed game", () => {
+  const games = [G("2026-10-04T20:00Z", "ARI", "22", "a1", 12), G("2026-10-18T13:30Z", "HOU", "34", "h5", 34), G("2026-10-25T17:00Z", "HOU", "34", "h6", 50), G("2026-11-08T21:00Z", "HOU", "34", "h7", 61)].reverse();
+  const news = [{ at: "2026-10-11T23:00Z", headline: "The Texans acquired Harrison and a 2027 sixth-round pick from the Cardinals on Sunday in exchange for 2027 second- and seventh-round selections." }];
+  assert.deepEqual(pipe(games, news, HOU).map((a) => a.eventId), []);
+  assert.equal(teamMoves(stints(games as any), news)[0].at, "2026-10-11T23:00Z");
+  // with no note at all, Houston's 10/11 game reads "between teams", not an injury
+  const bare = pipe(games, [], HOU);
+  assert.deepEqual(bare.map((a) => [a.eventId, a.reason]), [["h4", "between teams"]]);
+});
+
+test("Ertz: games before he signed aren't missed; the NFL box-score fallback says it can't tell inactive from no stats", () => {
+  const games = [G("2026-09-29T00:15Z", "HOU", "34", "h2", 3), G("2026-10-04T17:00Z", "HOU", "34", "h3", 2)].reverse();
+  const news = [{ at: "2026-09-22T18:00Z", headline: "Ertz signed with the Eagles' practice squad Tuesday, Chris McPherson of the team's official site reports." }];
+  assert.deepEqual(pipe(games, news, HOU.slice(0, 4)).map((a) => a.eventId), []);
+  const a = { eventId: "e", date: "2026-11-01T17:00Z", opp: "WSH", home: true, team: "PHI", reason: null, source: null, note: null } as any;
+  assert.match(reasonFromBox(a, { listed: false, dnp: false, reason: null }, "nfl").note || "", /inactive, or active without recording a stat/);
+});
