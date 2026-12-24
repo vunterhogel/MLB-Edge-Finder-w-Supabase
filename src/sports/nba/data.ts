@@ -434,7 +434,7 @@ const S = {
 // engine (made counts above are unchanged), so no projection moves.
 const ATT = { fg3a: "threePointFieldGoalsAttempted", fga: "fieldGoalsAttempted", ftm: "freeThrowsMade", fta: "freeThrowsAttempted" };
 function toRow(r) {
-  const out = { eventId: r.eventId, date: r.date, atVs: r.atVs, opp: r.opp, score: r.score, result: r.result, postseason: r.postseason };
+  const out = { eventId: r.eventId, date: r.date, atVs: r.atVs, opp: r.opp, score: r.score, result: r.result, postseason: r.postseason, team: r.team || null, teamId: r.teamId || null };
   for (const k in S) out[k] = r.s[S[k]] != null ? r.s[S[k]] : (k === "reb" && r.s.rebounds != null ? r.s.rebounds : 0);
   for (const k in ATT) out[k] = r.s[ATT[k]] != null ? r.s[ATT[k]] : null;
   return out;

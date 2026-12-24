@@ -8,6 +8,10 @@ import { Check, Download, Plus, RotateCcw, SlidersHorizontal, Sparkles, UserRoun
 import { Badge, Btn, Field, GameTag, Pop, Seg, Select, Switch, TextIn, cx, fOdds, fPct, fSigned, fTime, readLS, tone, writeLS } from "../../ui/kit";
 import { OPP_TIERS } from "./dvp";
 import { goalieText, goalieTone } from "./goalie";
+import { md, stintAverages } from "./context";
+import type { Absence, Exit } from "./context";
+import { hasPlayerContext, usePlayerContext } from "./playerContext";
+import type { PlayerContext } from "./playerContext";
 import type { OppGoalie } from "./goalie";
 import { DEFAULT_FILTER, clears, describeFilter, fairAmerican, filterGames, labGames, ladder, ladderLines, lineAtTarget, priceCheck } from "./engine";
 import type { LabFilter, Side } from "./engine";
@@ -46,14 +50,15 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
   const [side, setSide] = useState<Side>(init.side);
   const [line, setLine] = useState<number | null>(init.line);
   // opened from the screener: the rule's sample; otherwise the filters used last time
-  const [f, setF] = useState<LabFilter>(() => ({ ...DEFAULT_FILTER, ...(init.filter || readLS(LS_FILTER, {})), opp: null }));
+  const [f, setF] = useState<LabFilter>(() => ({ ...DEFAULT_FILTER, ...(init.filter || readLS(LS_FILTER, {})), opp: null, team: null }));
   const [vsOpp, setVsOpp] = useState(false);
   const [target, setTargetState] = useState(readTarget);
   const priceVer = usePrices();
   useEffect(() => { prunePrices(date); }, [date]);
   const [custom, setCustom] = useState("");
   const selRef = useRef<HTMLTableRowElement | null>(null);
-  const setFilter = (patch: Partial<LabFilter>) => setF((p) => { const n = { ...p, ...patch }; const { opp: _o, ...keep } = n; writeLS(LS_FILTER, keep); return n; });
+  // the opponent and team filters belong to this player, so they aren't remembered for the next one
+  const setFilter = (patch: Partial<LabFilter>) => setF((p) => { const n = { ...p, ...patch }; const { opp: _o, team: _t, ...keep } = n; writeLS(LS_FILTER, keep); return n; });
   const setTarget = (t: number) => { setTargetState(t); writeLS(LS_TARGET, t); };
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".pop")) onClose(); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [onClose]);
 
@@ -63,6 +68,12 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
   const games = useMemo(() => labGames(subject.cur, subject.prior, lab.value, market, lab.meta), [subject, market, lab]);
   const oppOk = def ? (team: string | null) => def.inTier(team, f.oppTier || "all") : null;
   const sample = useMemo(() => filterGames(games, filter, oppOk), [games, f, vsOpp, def]); // eslint-disable-line react-hooks/exhaustive-deps
+  // team changes, games missed and why, games he left early (core/lab/context.ts; display only)
+  const pc = usePlayerContext(sportId, subject.pid, games);
+  const teams = [...new Set(pc.stints.map((s) => s.team))];
+  const curTeam = pc.stints.length ? pc.stints[pc.stints.length - 1].team : null;
+  // missed games go on the chart only when the sample is a plain run of games (a venue or opponent filter would make the gaps misleading)
+  const plain = f.venue === "all" && !vsOpp && (!def || (f.oppTier || "all") === "all") && f.minMin == null && f.rest === "all" && f.margin === "all";
   const values = sample.map((g) => g.value as number);
   const base = games.filter((g) => g.value != null).map((g) => g.value as number);
   // the Board's lines for this market: line -> { over, under } plays
@@ -134,6 +145,7 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
             <div className="row" style={{ gap: 8 }}><span className="h2 trunc">{subject.name}</span><GameTag sport={sportId} game={subject.game} /></div>
             <div className="note">{subject.isHome ? "Home" : "Away"}{subject.opp ? ` vs ${subject.opp}` : ""}. {games.length} games loaded{priorMissing ? " (this season)" : " (this season and last)"}.</div>
             {def && def.text ? <div className={cx("lab-matchup", def.cell && def.cell.tier ? `opp-${def.cell.tier}` : "")}>Matchup: {def.text}.</div> : null}
+            {hasPlayerContext(sportId) ? <LabContext pc={pc} games={games} market={market} /> : null}
             {subject.goalie ? <div className={cx("lab-matchup", goalieTone(subject.goalie))} title="The model already prices tonight's listed starter; this line just shows who it is. Defense ranks and past-game filters use the whole team, every goalie.">Goalie: {goalieText(subject.goalie)}.</div> : null}
           </div>
           {onProfile ? <Btn sm kind="ghost" onClick={onProfile} title="Open his player page"><UserRound /><span className="hide-s">Player page</span></Btn> : null}
@@ -150,6 +162,7 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
             <Seg label="Games" value={f.window === "dates" ? "dates" : f.window} onChange={(v) => setFilter({ window: v })} options={[["l5", "L5"], ["l10", "L10"], ["l20", "L20"], ["cur", "Season"], ["prior", "Last season"], ["all", "Both"], ...(f.window === "dates" ? [["dates", "Dates"]] : [])]} />
             <Seg label="Venue" value={f.venue} onChange={(v) => setFilter({ venue: v })} options={[["all", "All"], ["home", "Home"], ["away", "Away"]]} />
             {subject.opp ? <Switch on={vsOpp} onChange={setVsOpp} title={`Only games against ${subject.opp}`}>vs {subject.opp}</Switch> : null}
+            {teams.length > 1 && curTeam ? <Switch on={f.team === curTeam} onChange={(v) => setFilter({ team: v ? curTeam : null })} title={`Only games he played for ${curTeam}`}>With {curTeam} only</Switch> : null}
             {def ? <Select label="Opponent defense" value={f.oppTier || "all"} onChange={(v) => setFilter({ oppTier: v })} options={OPP_TIERS.map(([k, l]) => [k, k === "all" ? "Any defense" : `vs ${l.toLowerCase()} D`])} /> : null}
             <Pop width={320} button={(o, t) => <Btn sm on={o || moreCount > 0} onClick={t}><SlidersHorizontal />More{moreCount ? ` (${moreCount})` : ""}</Btn>}>
               {lab.timeLabel ? <Field label={`At least (${lab.timeLabel})`}><TextIn value={f.minMin == null ? "" : String(f.minMin)} placeholder="any" onChange={(v) => setFilter({ minMin: v === "" || isNaN(Number(v)) ? null : Number(v) })} /></Field> : null}
@@ -161,7 +174,7 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
                 <label className="grid" style={{ gap: 4 }}><span className="note">To</span><input className="field" type="date" value={f.to || ""} onChange={(e) => setFilter({ to: e.target.value || null, window: "dates" })} /></label>
               </div>
               <Switch on={f.post} onChange={(v) => setFilter({ post: v })}>Include playoff games</Switch>
-              <Btn sm kind="ghost" onClick={() => { setFilter({ ...DEFAULT_FILTER }); setVsOpp(false); }}><RotateCcw />Reset filters</Btn>
+              <Btn sm kind="ghost" onClick={() => { setFilter({ ...DEFAULT_FILTER, team: null }); setVsOpp(false); }}><RotateCcw />Reset filters</Btn>
             </Pop>
           </div>
           <div className="note">{values.length ? `${values.length} game${values.length === 1 ? "" : "s"}: ${desc}.` : `No games match: ${desc}.`}{(f.window === "prior" || f.window === "all") && priorMissing ? " Last season isn't loaded for this player (it's only fetched when this season's sample is short)." : ""}{tierOn && def ? ` Defense tiers use each team's ${def.statLabel.toLowerCase()} allowed to ${def.posLabel} this season.` : ""}{tierOn && !def ? " No defense numbers for this market, so the defense filter is off." : ""}</div>
@@ -173,7 +186,8 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
             <div className="stat"><div className="k">Clears {Math.round(target * 100)}%+</div><div className="v num">{atTarget ? (yn ? sideWord(side) : `${side === "over" ? "o" : "u"}${lineStr(atTarget.line)}`) : "–"}</div><div className="s num">{atTarget ? `${atTarget.hits} of ${atTarget.n}` : values.length ? "no line" : ""}</div></div>
           </div>
 
-          {values.length ? <LabChart games={sample} line={sel} side={side} lines={lines} onLine={(l) => { setLine(l); setCustom(""); }} /> : null}
+          {values.length ? <LabChart games={sample} line={sel} side={side} lines={lines} onLine={(l) => { setLine(l); setCustom(""); }}
+            absences={plain ? pc.absences.filter((a) => !f.team || a.team === f.team) : []} exits={pc.exits} gapsOff={!plain && pc.absences.length > 0} /> : null}
 
           {selRung ? (() => {
             const p = priceFor(selRung.line), chk = priceCheck(selRung.real, p.odds), tracked = trackedKeys.has(keyFor(selRung.line));
@@ -237,10 +251,16 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
 }
 
 /* game-by-game bars, oldest on the left, with the line drawn across; drag (or click) to move the line */
-function LabChart({ games, line, side, lines, onLine }: { games: any[]; line: number | null; side: Side; lines: number[]; onLine: (l: number) => void }) {
+function LabChart({ games, line, side, lines, onLine, absences = [], exits = [], gapsOff = false }: { games: any[]; line: number | null; side: Side; lines: number[]; onLine: (l: number) => void; absences?: Absence[]; exits?: Exit[]; gapsOff?: boolean }) {
   const ref = useRef<SVGSVGElement | null>(null), drag = useRef(false);
-  const gs = [...games].reverse(), vals = gs.map((g) => g.value as number);
-  const W = 640, H = 190, padL = 30, padB = 22, padT = 10, n = gs.length;
+  const played = [...games].reverse(), vals = played.map((g) => g.value as number);
+  // slots, oldest first: the games in the sample plus the games he missed between its first and last game
+  // (12/24). A missed game is a slot with no bar; the hit / miss colors stay green and red.
+  const t0 = played.length ? Date.parse(String(played[0].date)) : NaN, t1 = played.length ? Date.parse(String(played[played.length - 1].date)) : NaN;
+  const gaps = absences.filter((a) => { const t = Date.parse(a.date); return !isNaN(t) && !isNaN(t0) && t > t0 && t < t1; }).map((a) => ({ out: a, date: a.date }));
+  const gs: any[] = [...played, ...gaps].sort((a, b) => Date.parse(String(a.date)) - Date.parse(String(b.date)));
+  const exitOf = new Map(exits.filter((e) => e.eventId).map((e) => [e.eventId, e]));
+  const W = 640, H = 206, padL = 30, padB = 22, padT = 26, n = gs.length;
   const top = Math.max(1, ...vals, line ?? 0, lines.length ? lines[lines.length - 1] * 0.6 : 0) * 1.08;
   const y = (v: number) => padT + (H - padT - padB) * (1 - v / top);
   const bw = (W - padL - 6) / Math.max(n, 1);
@@ -257,12 +277,63 @@ function LabChart({ games, line, side, lines, onLine }: { games: any[]; line: nu
       <svg ref={ref} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Game by game results against the line"
         onPointerDown={(e) => { drag.current = true; (e.target as Element).setPointerCapture?.(e.pointerId); pick(e); }} onPointerMove={(e) => { if (drag.current) pick(e); }} onPointerUp={() => { drag.current = false; }}>
         {ticks.map((t) => <g key={t}><line x1={padL} x2={W} y1={y(t)} y2={y(t)} stroke="var(--grid)" /><text x={padL - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--ink-3)">{t}</text></g>)}
-        {gs.map((g, i) => { const v = g.value as number, hit = line != null && clears(v, line, side), x = padL + i * bw + bw * 0.15, w = Math.max(2, bw * 0.7);
-          return <g key={i}><rect x={x} y={y(v)} width={w} height={Math.max(1, y(0) - y(v))} rx={2} fill={line == null ? "var(--ink-3)" : hit ? "var(--pos)" : "var(--neg)"} opacity={hit ? 0.9 : 0.55}><title>{`${g.date ? String(g.date).slice(0, 10) : ""} ${g.home === false ? "@" : "vs"} ${g.opp || ""}: ${v}`}</title></rect>
-            {n <= 20 ? <text x={x + w / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--ink-3)">{g.opp || ""}</text> : null}</g>; })}
+        {/* team changes: a dashed divider and the new team's name; the first team is named at the left */}
+        {gs.map((g, i) => {
+          if (g.out || !g.team) return null;
+          const prev = gs.slice(0, i).reverse().find((p) => !p.out && p.team);
+          if (prev && prev.team === g.team) return null;
+          const x = padL + i * bw;
+          return <g key={`t${i}`}>{prev ? <line x1={x} x2={x} y1={padT - 16} y2={y(0)} stroke="var(--ink-2)" strokeWidth={1.2} strokeDasharray="3 3" /> : null}
+            <text x={x + (prev ? 4 : 2)} y={padT - 6} fontSize="10.5" fontWeight="650" fill="var(--ink-2)">{prev ? `→ ${g.team}` : g.team}</text></g>;
+        })}
+        {gs.map((g, i) => {
+          const x = padL + i * bw + bw * 0.15, w = Math.max(2, bw * 0.7);
+          if (g.out) {
+            const a = g.out as Absence;
+            return <g key={i}><rect x={x} y={y(0) - 14} width={w} height={14} rx={2} fill="none" stroke="var(--ink-3)" strokeDasharray="2 2" />
+              {w >= 16 ? <text x={x + w / 2} y={y(0) - 4} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="var(--ink-3)">OUT</text> : null}
+              <title>{`${md(a.date)} ${a.home === false ? "@" : "vs"} ${a.opp || ""}: missed${a.reason ? ` (${a.reason})` : ", reason not reported"}${a.note ? `. ${a.note}` : ""}`}</title>
+              {n <= 20 ? <text x={x + w / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--ink-3)" opacity={0.6}>{a.opp || ""}</text> : null}</g>;
+          }
+          const v = g.value as number, hit = line != null && clears(v, line, side), ex = g.eventId ? exitOf.get(g.eventId) : null;
+          return <g key={i}><rect x={x} y={y(v)} width={w} height={Math.max(1, y(0) - y(v))} rx={2} fill={line == null ? "var(--ink-3)" : hit ? "var(--pos)" : "var(--neg)"} opacity={hit ? 0.9 : 0.55}><title>{`${md(g.date)} ${g.home === false ? "@" : "vs"} ${g.opp || ""}${g.team ? ` (for ${g.team})` : ""}: ${v}${ex ? `. Left early${ex.reason ? ` (${ex.reason})` : ""}${ex.returned ? ", returned" : ""}` : ""}`}</title></rect>
+            {ex ? <circle cx={x + w / 2} cy={y(v) - 6} r={3.2} fill="var(--warn)"><title>{`${md(g.date)}: ${ex.note}`}</title></circle> : null}
+            {n <= 20 ? <text x={x + w / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--ink-3)">{g.opp || ""}</text> : null}</g>;
+        })}
         {line != null ? <g><line x1={padL} x2={W} y1={y(line)} y2={y(line)} stroke="var(--accent)" strokeWidth={2} strokeDasharray="6 4" /><rect x={W - 58} y={y(line) - 18} width={56} height={16} rx={3} fill="var(--accent)" /><text x={W - 30} y={y(line) - 6} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--accent-ink)">{lineStr(line)}</text></g> : null}
       </svg>
-      <div className="note">Oldest on the left. Green cleared the {side === "under" ? "under" : "line"}. Drag on the chart or click a row to move the line.</div>
+      <div className="note">Oldest on the left. Green cleared the {side === "under" ? "under" : "line"}, red didn't.{gaps.length ? " OUT marks a game he missed." : ""}{gs.some((g) => !g.out && g.eventId && exitOf.has(g.eventId)) ? " An amber dot means he left that game early." : ""}{gs.some((g) => !g.out && g.team) && new Set(gs.filter((g) => !g.out && g.team).map((g) => g.team)).size > 1 ? " The dashed line is a change of team." : ""}{gapsOff ? " Missed games show only without venue, opponent or other filters." : ""} Drag on the chart or click a row to move the line.</div>
+    </div>
+  );
+}
+
+/* team history, games missed and why, games he left early (12/24). One line each; details on hover. */
+function LabContext({ pc, games, market }: { pc: PlayerContext; games: any[]; market: string }) {
+  const moves = pc.moves.filter((m) => m.season !== "prior").slice(-2);
+  const cur = pc.stints.filter((s) => s.season === "cur");
+  const avgs = moves.length ? stintAverages(games, pc.stints).filter((s) => s.games > 0).slice(-3).reverse() : [];
+  const abs = pc.absences, shown = abs.slice(0, 5), exits = pc.exits.slice(0, 3);
+  const absText = (a: Absence) => `${md(a.date)} ${a.home === false ? "@" : "vs"} ${a.opp || "?"}${a.reason ? ` (${a.reason})` : ""}`;
+  return (
+    <div className="lab-context">
+      {moves.map((m, i) => (
+        <div key={i} className="lab-ctx-line" title={m.note || undefined}>
+          <b>{m.season === "offseason" ? `New team: ${m.from} → ${m.to}` : `${/traded|dealt|acquired/i.test(m.note || "") ? "Traded" : "Moved"} ${m.from} → ${m.to}`}</b>
+          {m.season === "offseason" ? " (offseason)" : m.at ? `, ${md(m.at)}` : `, between ${md(m.lastOld)} and ${md(m.firstNew)}`}
+          {m.season !== "offseason" ? `. ${cur.length ? cur[cur.length - 1].n : 0} game${cur.length && cur[cur.length - 1].n === 1 ? "" : "s"} with ${m.to}` : ""}.
+        </div>
+      ))}
+      {avgs.length > 1 ? <div className="lab-ctx-line num">{market}: {avgs.map((s, i) => <span key={i}>{i ? ", " : ""}<b>{s.avg != null ? s.avg.toFixed(1) : "–"}</b> with {s.team}{s.season === "prior" ? " last season" : ""} ({s.games} g)</span>)}{avgs.some((s) => s.games < 5) ? <span className="note"> (small sample)</span> : null}</div> : null}
+      {pc.loading && !abs.length ? <div className="lab-ctx-line note">Checking games missed this season…</div>
+        : abs.length ? (
+          <div className="lab-ctx-line">
+            <b>Missed {abs.length} game{abs.length === 1 ? "" : "s"}</b> this season: {shown.map((a, i) => <span key={a.eventId} title={a.note || "No note found in his news feed or the box score"}>{i ? ", " : ""}{absText(a)}</span>)}
+            {abs.length > shown.length ? <Pop width={340} button={(o, t) => <button className="linkbtn" onClick={t}>{` +${abs.length - shown.length} more`}</button>}>
+              <div className="grid" style={{ gap: 6 }}>{abs.map((a) => <div key={a.eventId} className="note" title={a.note || undefined}><b>{absText(a)}</b>{a.note ? `: ${a.note}` : ": reason not reported"}</div>)}</div>
+            </Pop> : null}.
+          </div>
+        ) : pc.scheduled && cur.length ? <div className="lab-ctx-line note">Hasn't missed a game this season.</div> : null}
+      {exits.length ? <div className="lab-ctx-line">Left early: {exits.map((e, i) => <span key={i} title={e.note}>{i ? ", " : ""}{md(e.date)}{e.reason ? ` (${e.reason}${e.returned ? ", returned" : ""})` : e.returned ? " (returned)" : ""}</span>)}.</div> : null}
     </div>
   );
 }

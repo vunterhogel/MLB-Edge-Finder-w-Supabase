@@ -210,7 +210,11 @@ export const STAT_ALIASES = {
   passTd: ["passingTouchdowns", "passingTDs"], ints: ["interceptions"],
   rushAtt: ["rushingAttempts", "carries"], rushYds: ["rushingYards"], rushTd: ["rushingTouchdowns", "rushingTDs"],
   targets: ["receivingTargets", "targets"], rec: ["receptions"], recYds: ["receivingYards"], recTd: ["receivingTouchdowns", "receivingTDs"],
-  fgMade: ["fieldGoalsMade"], kickPts: ["totalPoints", "kickingPoints"],
+  // kickers (12/24, verified live on Fairbairn's gamelog): ESPN names the FG and XP columns as made-attempted pairs
+  // ("fieldGoalsMade-fieldGoalAttempts" = "2-3"; num() reads the made count) and kicking points "totalKickingPoints".
+  // The old aliases matched none of them, so every kicker's per-game value read as 0 in Trends and the player page.
+  fgMade: ["fieldGoalsMade-fieldGoalAttempts", "fieldGoalsMade"], xpMade: ["extraPointsMade-extraPointAttempts", "extraPointsMade"],
+  kickPts: ["totalKickingPoints", "kickingPoints", "totalPoints"],
   sacks: ["sacks"], defInt: ["interceptions"],
   // per-game "longest play" stats — averaged across games (see fetchAthleteGamelog), never summed,
   // so Longest Reception/Rush/Completion can be grounded in each player's own real big-play history
@@ -341,12 +345,15 @@ export async function fetchAthleteGamelog(athleteId, n = 4, season = null) {
         date: ev.gameDate || ev.date || null,
         atVs: ev.atVs || null,
         opp,
+        team: (ev.team && ev.team.abbreviation) || null, teamId: ev.team && ev.team.id != null ? String(ev.team.id) : null,
         score: ev.score || null,
         result: ev.gameResult || null,
         ...(statsByEvent[eid] || {}),
       };
     });
-    games = games.slice(-GAMELOG_ROWS).reverse(); // most-recent-first, capped
+    // most recent first, the whole season (12/24: this used to keep only the last GAMELOG_ROWS = 8, so Trends' Season,
+    // L10 and L20 never saw more than 8 games; the player page's log table slices its own 10)
+    games = games.reverse();
 
     return { season: seasonAgg, recent, games };
   } catch (e) { console.warn(`[gamelog] fetch threw for athlete ${athleteId}${season ? ` (season ${season})` : ""}:`, (e && e.message) || e); return null; }
@@ -361,7 +368,8 @@ export function trendValueForGame(row, type) {
   const key = TREND_STAT_KEY[type];
   if (!key) return null;
   const v = row[key];
-  return v != null ? v : 0;
+  // a stat the gamelog doesn't carry is missing, not zero (12/24: the kicker columns read as 0 for every game)
+  return v != null ? v : null;
 }
 export function hitRateFromGames(games, type, line, side) {
   if (!games || !games.length) return { n: 0, hits: 0, pct: null };

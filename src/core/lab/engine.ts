@@ -12,7 +12,8 @@
    - A price is compared with the realistic rate, never the raw one. */
 
 export interface LabMeta { date: string | null; opp: string | null; home: boolean | null; min: number | null; margin: number | null; post: boolean }
-export interface LabGame extends LabMeta { value: number | null; season: "cur" | "prior"; rest: number | null; row: unknown }
+// team / teamId / eventId are read straight off the row (ESPN gamelog rows carry them; 12/24), null where a sport's rows don't
+export interface LabGame extends LabMeta { value: number | null; season: "cur" | "prior"; rest: number | null; row: unknown; team: string | null; teamId: string | null; eventId: string | null }
 export type Side = "over" | "under";
 export interface LabFilter {
   window: "l5" | "l10" | "l15" | "l20" | "cur" | "prior" | "all" | "dates";
@@ -24,6 +25,7 @@ export interface LabFilter {
   margin: "all" | "close" | "blowout"; marginPts: number;
   post: boolean;                 // include playoff games
   oppTier?: "all" | "soft5" | "soft10" | "tough10" | "tough5"; // only games against defenses in this tier (core/lab/dvp.ts)
+  team?: string | null;          // only games he played for this team (12/24: e.g. since a trade)
 }
 export const DEFAULT_FILTER: LabFilter = { window: "l10", from: null, to: null, venue: "all", opp: null, minMin: null, rest: "all", margin: "all", marginPts: 10, post: true, oppTier: "all" };
 /** for the defense filter: is a game's opponent in the chosen tier? (rank lookups live in dvp.ts) */
@@ -36,7 +38,7 @@ const dayNum = (d: string | null) => { if (!d) return null; const t = Date.parse
 /** one row per game, newest first, with days of rest before each game (counted across both seasons) */
 export function labGames(cur: unknown[], prior: unknown[], value: (row: any, market: string) => number | null, market: string, meta: (row: any) => LabMeta): LabGame[] {
   const all: LabGame[] = [];
-  const add = (rows: unknown[], season: "cur" | "prior") => { for (const r of rows || []) { const m = meta(r); all.push({ ...m, value: value(r, market), season, rest: null, row: r }); } };
+  const add = (rows: unknown[], season: "cur" | "prior") => { for (const r of rows || []) { const m = meta(r), x = (r || {}) as any; all.push({ ...m, value: value(r, market), season, rest: null, row: r, team: x.team ?? null, teamId: x.teamId != null ? String(x.teamId) : null, eventId: x.eventId != null ? String(x.eventId) : null }); } };
   add(cur, "cur"); add(prior, "prior");
   // newest first by date (rows without a date keep their order at the end of their season)
   all.sort((a, b) => (dayNum(b.date) ?? -1) - (dayNum(a.date) ?? -1));
@@ -54,6 +56,7 @@ export function filterGames(games: LabGame[], f: LabFilter, oppOk: OppCheck | nu
   if (!f.post) out = out.filter((g) => !g.post);
   if (f.venue !== "all") out = out.filter((g) => g.home === (f.venue === "home"));
   if (f.opp) out = out.filter((g) => g.opp === f.opp);
+  if (f.team) out = out.filter((g) => g.team === f.team);
   if (f.minMin != null && !isNaN(f.minMin)) out = out.filter((g) => g.min != null && g.min >= f.minMin!);
   if (f.rest !== "all") out = out.filter((g) => g.rest != null && (f.rest === "b2b" ? g.rest === 0 : f.rest === "1" ? g.rest === 1 : g.rest >= 2));
   if (f.margin !== "all") out = out.filter((g) => g.margin != null && (f.margin === "close" ? Math.abs(g.margin) <= f.marginPts : Math.abs(g.margin) > f.marginPts));
@@ -148,6 +151,7 @@ export function describeFilter(f: LabFilter, timeLabel = "minutes"): string {
   const parts = [w];
   if (f.venue !== "all") parts.push(f.venue === "home" ? "home" : "away");
   if (f.opp) parts.push(`vs ${f.opp}`);
+  if (f.team) parts.push(`with ${f.team}`);
   if (f.minMin != null) parts.push(`${f.minMin}+ ${timeLabel}`);
   if (f.rest !== "all") parts.push(f.rest === "b2b" ? "back-to-backs" : f.rest === "1" ? "1 day off" : "2+ days off");
   if (f.margin !== "all") parts.push(f.margin === "close" ? `margin ${f.marginPts} or less` : `margin over ${f.marginPts}`);

@@ -56,6 +56,8 @@ export async function fetchGamelog(sport, athleteId, season = null) {
           eventId: String(ev.eventId), date: m.gameDate || null, atVs: m.atVs || null,
           opp: (m.opponent && m.opponent.abbreviation) || null, oppId: m.opponent ? String(m.opponent.id) : null,
           result: m.gameResult || null, score: m.score || null, postseason: post, s,
+          // the team he played for in this game (12/24): trades and signings show up as a change of team
+          team: (m.team && m.team.abbreviation) || null, teamId: m.team && m.team.id != null ? String(m.team.id) : null,
         });
       }
     }
