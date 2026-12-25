@@ -34,6 +34,30 @@ export function featuredFromRosterAndDepth(roster, depth) {
   };
   return ["QB", "RB", "WR", "TE", "PK", "K"].flatMap(pick);
 }
+/* Trends extras (12/24): players the depth chart ranks too low but who have real recent usage (Zach Ertz behind
+   Goedert, Stowers, Mundt and Calcaterra while getting targets). Trends only; the Board, the Slate panel and the
+   model use the featured list above. Rules, so it adds signal and not clutter:
+   - on the team's current ESPN roster and not sidelined (a player who was dropped isn't on it)
+   - at least USAGE_MIN targets plus carries for THIS team over its last 3 weeks in the weekly file
+   - at most USAGE_CAPS added per position, most used first */
+export const USAGE_CAPS = { RB: 2, WR: 3, TE: 2 }, USAGE_MIN = 6, USAGE_WEEKS = 3;
+export function trendExtrasFromUsage(roster, featured, usage, team) {
+  if (!usage || !team) return [];
+  const have = new Set((featured || []).map((p) => String(p.id)));
+  const teamWeeks = new Set();
+  for (const k in usage) if (k.startsWith(`${team}|`)) for (const w in usage[k].w) teamWeeks.add(Number(w));
+  const last = [...teamWeeks].sort((a, b) => b - a).slice(0, USAGE_WEEKS);
+  if (!last.length) return [];
+  const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z ]/g, " ").replace(/\b(jr|sr|ii|iii|iv|v)\b/g, "").replace(/\s+/g, " ").trim();
+  const out = [];
+  for (const pos of Object.keys(USAGE_CAPS)) {
+    const cands = (roster || []).filter((p) => p.pos === pos && !have.has(String(p.id)) && !SIDELINED.test(String(p.injuryStatus || "")))
+      .map((p) => { const u = usage[`${team}|${norm(p.name)}`]; const n = u ? last.reduce((s, w) => s + (u.w[w] || 0), 0) : 0; return { p, n }; })
+      .filter((x) => x.n >= USAGE_MIN).sort((a, b) => b.n - a.n).slice(0, USAGE_CAPS[pos]);
+    for (const { p, n } of cands) out.push({ ...p, depthRank: 99, depthConfirmed: true, core: false, usageAdded: true, usage3: n, usageWeeks: last.length });
+  }
+  return out;
+}
 export function playerCtx(d, g, side, p, logOverride = null) {
   const isHome = side === "home";
   const oppData = isHome ? d.away : d.home;

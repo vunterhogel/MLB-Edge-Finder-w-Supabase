@@ -16,7 +16,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from "../../core/odds";
 
 const PROXY = `${SUPABASE_URL}/functions/v1/nfl-stats-proxy`;
 const NFLVERSE = "https://github.com/nflverse/nflverse-data/releases/download";
-const CACHE_KEY = "nfief_matchupdata_v3"; // v2: quarterback rushing, v3: kickers (Trend Lab defense vs position)
+const CACHE_KEY = "nfief_matchupdata_v4"; // v2: quarterback rushing, v3: kickers (Trend Lab defense vs position), v4: player usage (Trends list)
 const CACHE_TTL_MS = 6 * 3600 * 1000;
 // ESPN abbreviations -> nflverse abbreviations (every other team matches)
 export const ESPN_TO_NFLVERSE = { LAR: "LA", WSH: "WAS" };
@@ -83,27 +83,49 @@ function buildRows(teamCsv, playerCsv) {
   return [...rows.values()];
 }
 
-const loaded = new Map(); // season -> Promise<rows|null>
-export function loadMatchupData(season) {
-  if (!season) return Promise.resolve(null);
+/* Player usage (12/24, Trends list only; the model doesn't read it): each RB / WR / TE's targets plus carries
+   by week and team, from the same weekly player file. Keyed "TEAM|normalized name" (nflverse team codes). */
+const normUsageName = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z ]/g, " ").replace(/\b(jr|sr|ii|iii|iv|v)\b/g, "").replace(/\s+/g, " ").trim();
+export function buildUsage(playerCsv) {
+  const out = {};
+  for (const r of parseCsv(playerCsv)) {
+    const pos = r.position === "FB" ? "RB" : r.position;
+    if (pos !== "RB" && pos !== "WR" && pos !== "TE") continue;
+    const k = `${r.team}|${normUsageName(r.player_display_name || r.player_name)}`;
+    const u = (out[k] = out[k] || { pos, w: {} });
+    u.w[num(r.week)] = (u.w[num(r.week)] || 0) + num(r.targets) + num(r.carries);
+  }
+  return out;
+}
+
+const loaded = new Map(); // season -> Promise<{ rows, usage } | null>
+function loadAll(season) {
   if (!loaded.has(season)) {
     const p = (async () => {
       try {
         const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
-        if (c && c.season === season && Date.now() - c.at < CACHE_TTL_MS && Array.isArray(c.rows)) return c.rows;
+        if (c && c.season === season && Date.now() - c.at < CACHE_TTL_MS && Array.isArray(c.rows)) return { rows: c.rows, usage: c.usage || {} };
       } catch { /* storage unavailable */ }
       const [teamCsv, playerCsv] = await Promise.all([
         fetchCsv(`stats_team/stats_team_week_${season}.csv`),
         fetchCsv(`stats_player/stats_player_week_${season}.csv`),
       ]);
-      const rows = buildRows(teamCsv, playerCsv);
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ season, at: Date.now(), rows })); } catch { /* storage full/unavailable */ }
-      return rows;
+      const rows = buildRows(teamCsv, playerCsv), usage = buildUsage(playerCsv);
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ season, at: Date.now(), rows, usage })); } catch { /* storage full/unavailable */ }
+      return { rows, usage };
     })().catch(() => null);
     loaded.set(season, p);
-    p.then((rows) => { if (!rows) loaded.delete(season); }); // a failed load retries on the next game
+    p.then((x) => { if (!x) loaded.delete(season); }); // a failed load retries on the next game
   }
   return loaded.get(season);
+}
+export function loadMatchupData(season) {
+  if (!season) return Promise.resolve(null);
+  return loadAll(season).then((x) => (x ? x.rows : null));
+}
+export function loadPlayerUsage(season) {
+  if (!season) return Promise.resolve(null);
+  return loadAll(season).then((x) => (x ? x.usage : null));
 }
 
 // rate = numerator / denominator; k = prior weight toward the league rate, in the denominator's

@@ -665,6 +665,8 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     const t = sport.trendSubjects(g, d).find((x) => String(x.pid) === labOpen.pid);
     if (!t) return null;
     return { name: t.player.name, pid: String(t.pid), pos: t.player.pos || null, game: `${g.away}@${g.home}`, gamePk: String(g.pk), gameTimeIso: g.gameTimeIso || null, opp: t.isHome ? g.away : g.home, isHome: t.isHome, props: t.props, goalie: oppGoalieOf(d, t.isHome),
+      // NFL Trends extras (12/24): why a player outside the depth chart's top spots is listed
+      listNote: t.player.usageAdded ? `Listed for recent usage: ${t.player.usage3} targets and carries over his team's last ${t.player.usageWeeks} games. ESPN's depth chart ranks him lower, so he isn't on the Board or the Slate.` : null,
       cur: (d.gamelogs && d.gamelogs[t.pid]) || [], prior: (d.priorGamelogs && d.priorGamelogs[t.pid]) || [] };
   }, [labOpen, games, detail, sport, oppGoalieOf]);
   // the screener's players: every loaded game's trend subjects, with their game rows per market (built lazily)

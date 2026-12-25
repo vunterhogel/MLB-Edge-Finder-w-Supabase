@@ -25,7 +25,7 @@ const f1 = (x: number | null) => (x == null || isNaN(x) ? "–" : Number(x).toFi
 const lineStr = (l: number) => String(Number(l.toFixed(1)));
 const SRC_WORD: Record<string, string> = { typed: "typed in", board: "the Board's line", alt: "DK alt pull" };
 
-export interface LabSubject { name: string; pid: string; pos?: string | null; game: string; gamePk: string; gameTimeIso?: string | null; opp: string | null; isHome: boolean; props: string[]; cur: unknown[]; prior: unknown[]; goalie?: OppGoalie | null }
+export interface LabSubject { name: string; pid: string; pos?: string | null; game: string; gamePk: string; gameTimeIso?: string | null; opp: string | null; isHome: boolean; props: string[]; cur: unknown[]; prior: unknown[]; goalie?: OppGoalie | null; listNote?: string | null }
 /** on-demand alt pricing, from the sport page: which markets have an alt ladder, the pull itself, and whether it can run */
 export interface LabAlt { has: (market: string) => boolean; pull: (market: string) => void; busy: string | null; reason: string | null }
 interface Props {
@@ -145,6 +145,7 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
             <div className="row" style={{ gap: 8 }}><span className="h2 trunc">{subject.name}</span><GameTag sport={sportId} game={subject.game} /></div>
             <div className="note">{subject.isHome ? "Home" : "Away"}{subject.opp ? ` vs ${subject.opp}` : ""}. {games.length} games loaded{priorMissing ? " (this season)" : " (this season and last)"}.</div>
             {def && def.text ? <div className={cx("lab-matchup", def.cell && def.cell.tier ? `opp-${def.cell.tier}` : "")}>Matchup: {def.text}.</div> : null}
+            {subject.listNote ? <div className="lab-matchup mid">{subject.listNote}</div> : null}
             {hasPlayerContext(sportId) ? <LabContext pc={pc} games={games} market={market} /> : null}
             {subject.goalie ? <div className={cx("lab-matchup", goalieTone(subject.goalie))} title="The model already prices tonight's listed starter; this line just shows who it is. Defense ranks and past-game filters use the whole team, every goalie.">Goalie: {goalieText(subject.goalie)}.</div> : null}
           </div>

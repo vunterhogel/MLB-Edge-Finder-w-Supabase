@@ -1,11 +1,11 @@
 /* NFL sport adapter for the shared MLB shell (same shape as the MLB / NBA / NHL adapters).
    The projection model is the old NFL page's engine, moved without changing a number (nfl-v2).
    Everything else (navigation by date, tracking, settlement, stats, persistence) is the MLB shell's. */
-import { loadMatchupData, matchupInputs } from "./matchups";
+import { ESPN_TO_NFLVERSE, loadMatchupData, loadPlayerUsage, matchupInputs } from "./matchups";
 import { ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, HOME_FIELD_MULT, LG_PPG, ODDS_SPORT, ODDS_SPORT_PRESEASON, ODDS_TESTING_LIMIT, STADIUMS, SIGNAL_RULES, isLineType, matchesQuery, TYPE_TO_MARKET } from "./config";
 import { GAMELOG_ROWS, ESPN_WEB, TREND_PROPS, actualFor, buildGameLineEntries, buildTrendCard, fetchAthleteGamelog, fetchDepthChart, fetchEventOdds, fetchGameSummary, fetchLongCmpForEventTrySeasons, fetchOddsEvents, fetchRoster, fetchScheduleByDate, fetchStandings, fetchTeamStats, fetchWeather, gradeLine, jget, matchCurrentOdds, matchEvent, normName, parseEventOdds, parseGameOdds, searchPlayers, trendValueForGame } from "./data";
 import { CALIB_KEEP, MODEL_VERSION, ONE_SIDED_GAMMA, SHADOW_KEEP, SHADOW_KEEP_DEFAULT, SHADOW_LABEL, propPlayFactor, evalBet, gameProbs, projectProp } from "./engine";
-import { analysisCtx, featuredFromRosterAndDepth, playerCtx, posKey, propsForKind, propsForPos, rosterSpot } from "./context";
+import { analysisCtx, featuredFromRosterAndDepth, playerCtx, posKey, propsForKind, propsForPos, rosterSpot, trendExtrasFromUsage } from "./context";
 import { createStorage } from "../../core/storage";
 import { marginOf } from "../../core/lab/engine";
 import { loadNflDvp } from "./dvp";
@@ -64,23 +64,26 @@ async function loadGameDetail(g, { date }) {
   const year = nflSeasonFor(date);
   const standings = await standingsFor(year);
   const stadium = STADIUMS[g.homeId] || { lat: null, lon: null, dome: true };
-  const [rosterH, rosterA, depthH, depthA, teamStatsH, teamStatsA, matchupRows] = await Promise.all([
+  const [rosterH, rosterA, depthH, depthA, teamStatsH, teamStatsA, matchupRows, usage] = await Promise.all([
     fetchRoster(g.homeId).catch(() => []), fetchRoster(g.awayId).catch(() => []),
     fetchDepthChart(g.homeId, year).catch(() => ({})), fetchDepthChart(g.awayId, year).catch(() => ({})),
     fetchTeamStats(g.homeId).catch(() => ({ off: {}, def: {} })), fetchTeamStats(g.awayId).catch(() => ({ off: {}, def: {} })),
-    loadMatchupData(year),
+    loadMatchupData(year), loadPlayerUsage(year).catch(() => null),
   ]);
   let wx = null;
   if (!stadium.dome && stadium.lat) wx = await fetchWeather(stadium.lat, stadium.lon).catch(() => null);
   const featH = featuredFromRosterAndDepth(rosterH, depthH);
   const featA = featuredFromRosterAndDepth(rosterA, depthA);
+  // Trends only: players with real recent usage the depth chart ranks too low (context.ts trendExtrasFromUsage)
+  const nv = (ab) => ESPN_TO_NFLVERSE[ab] || ab;
+  const extraH = trendExtrasFromUsage(rosterH, featH, usage, nv(g.home)), extraA = trendExtrasFromUsage(rosterA, featA, usage, nv(g.away));
   for (const p of rosterH) playerTeam[String(p.id)] = g.homeId;
   for (const p of rosterA) playerTeam[String(p.id)] = g.awayId;
   playerTeam[`dst-${g.homeId}`] = g.homeId; playerTeam[`dst-${g.awayId}`] = g.awayId;
   // logs: the aggregated {season, recent, games} objects the engine reads; gamelogs: the per-game rows
   // the shell's Trends tab reads (current season first, then the prior-season fallback)
   const logs = {}, priorLogs = {}, gamelogs = {}, priorGamelogs = {};
-  await Promise.allSettled([...featH, ...featA].map((p) =>
+  await Promise.allSettled([...featH, ...featA, ...extraH, ...extraA].map((p) =>
     fetchAthleteGamelog(p.id, 4).then(async (gl) => {
       logs[p.id] = gl;
       gamelogs[p.id] = (gl && gl.games) || [];
@@ -99,8 +102,8 @@ async function loadGameDetail(g, { date }) {
   const lambdaA = +clamp(LG_PPG * offA * defAllowA * HOME_FIELD_MULT.away, 6, 45).toFixed(2);
   return {
     ready: true, loading: false, stadium, weather: wx,
-    home: { teamId: g.homeId, roster: rosterH, depth: depthH, featured: featH, teamStats: teamStatsH, standings: sH },
-    away: { teamId: g.awayId, roster: rosterA, depth: depthA, featured: featA, teamStats: teamStatsA, standings: sA },
+    home: { teamId: g.homeId, roster: rosterH, depth: depthH, featured: featH, trendExtras: extraH, teamStats: teamStatsH, standings: sH },
+    away: { teamId: g.awayId, roster: rosterA, depth: depthA, featured: featA, trendExtras: extraA, teamStats: teamStatsA, standings: sA },
     logs, priorLogs, gamelogs, priorGamelogs, lambdaH, lambdaA,
     // v3: opponent positional matchup multipliers, computed from nflverse weekly stats (null -> v2 inputs)
     matchups: matchupInputs(matchupRows, g),
@@ -175,7 +178,8 @@ const labMeta = (r) => ({ date: r.date || null, opp: r.opp || null, home: r.atVs
 function trendSubjects(g, d) {
   const out = [];
   for (const side of ["home", "away"]) {
-    for (const p of (side === "home" ? d.home : d.away).featured) out.push({ player: { ...p, pos: posKey(p.pos) }, pid: p.id, props: propsForKind(p.pos), isHome: side === "home" });
+    const t = side === "home" ? d.home : d.away;
+    for (const p of [...t.featured, ...(t.trendExtras || [])]) out.push({ player: { ...p, pos: posKey(p.pos) }, pid: p.id, props: propsForKind(p.pos), isHome: side === "home" });
   }
   return out;
 }
