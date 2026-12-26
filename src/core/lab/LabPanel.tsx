@@ -5,12 +5,13 @@
    alternate lines for this stat in this game (core/lab/prices.ts; about 1 credit, only when you press it). */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Download, Plus, RotateCcw, SlidersHorizontal, Sparkles, UserRound, X } from "lucide-react";
-import { Badge, Btn, Field, GameTag, Pop, Seg, Select, Switch, TextIn, cx, fOdds, fPct, fSigned, fTime, readLS, tone, writeLS } from "../../ui/kit";
+import { Badge, Btn, Field, GameTag, Pop, Seg, Select, Switch, Team, TextIn, cx, fOdds, fPct, fSigned, fTime, readLS, tone, writeLS } from "../../ui/kit";
 import { OPP_TIERS } from "./dvp";
 import { goalieText, goalieTone } from "./goalie";
 import { md, stintAverages } from "./context";
 import type { Absence, Exit } from "./context";
 import { hasPlayerContext, usePlayerContext } from "./playerContext";
+import { BoxScoreModal, GameHover, hasBoxScore } from "./gameCard";
 import type { PlayerContext } from "./playerContext";
 import type { OppGoalie } from "./goalie";
 import { DEFAULT_FILTER, clears, describeFilter, fairAmerican, filterGames, labGames, ladder, ladderLines, lineAtTarget, priceCheck } from "./engine";
@@ -146,7 +147,7 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
             <div className="note">{subject.isHome ? "Home" : "Away"}{subject.opp ? ` vs ${subject.opp}` : ""}. {games.length} games loaded{priorMissing ? " (this season)" : " (this season and last)"}.</div>
             {def && def.text ? <div className={cx("lab-matchup", def.cell && def.cell.tier ? `opp-${def.cell.tier}` : "")}>Matchup: {def.text}.</div> : null}
             {subject.listNote ? <div className="lab-matchup mid">{subject.listNote}</div> : null}
-            {hasPlayerContext(sportId) ? <LabContext pc={pc} games={games} market={market} /> : null}
+            {hasPlayerContext(sportId) ? <LabContext pc={pc} games={games} market={market} sportId={sportId} yn={yn} /> : null}
             {subject.goalie ? <div className={cx("lab-matchup", goalieTone(subject.goalie))} title="The model already prices tonight's listed starter; this line just shows who it is. Defense ranks and past-game filters use the whole team, every goalie.">Goalie: {goalieText(subject.goalie)}.</div> : null}
           </div>
           {onProfile ? <Btn sm kind="ghost" onClick={onProfile} title="Open his player page"><UserRound /><span className="hide-s">Player page</span></Btn> : null}
@@ -188,6 +189,7 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
           </div>
 
           {values.length ? <LabChart games={sample} line={sel} side={side} lines={lines} onLine={(l) => { setLine(l); setCustom(""); }}
+            sportId={sportId} name={subject.name} pid={subject.pid} market={market} yn={yn}
             absences={plain ? pc.absences.filter((a) => !f.team || a.team === f.team) : []} exits={pc.exits} gapsOff={!plain && pc.absences.length > 0} /> : null}
 
           {selRung ? (() => {
@@ -252,8 +254,12 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
 }
 
 /* game-by-game bars, oldest on the left, with the line drawn across; drag (or click) to move the line */
-function LabChart({ games, line, side, lines, onLine, absences = [], exits = [], gapsOff = false }: { games: any[]; line: number | null; side: Side; lines: number[]; onLine: (l: number) => void; absences?: Absence[]; exits?: Exit[]; gapsOff?: boolean }) {
+function LabChart({ games, line, side, lines, onLine, absences = [], exits = [], gapsOff = false, sportId = "", name = "", pid = "", market = "", yn = false }: { games: any[]; line: number | null; side: Side; lines: number[]; onLine: (l: number) => void; absences?: Absence[]; exits?: Exit[]; gapsOff?: boolean; sportId?: string; name?: string; pid?: string; market?: string; yn?: boolean }) {
   const ref = useRef<SVGSVGElement | null>(null), drag = useRef(false);
+  // 12/26: hover a bar for the game (photo, result, stat line); click a bar for the box score; drag (or click off
+  // the bars) to move the line
+  const [hover, setHover] = useState<number | null>(null), [box, setBox] = useState<any>(null);
+  const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const played = [...games].reverse(), vals = played.map((g) => g.value as number);
   // slots, oldest first: the games in the sample plus the games he missed between its first and last game
   // (12/24). A missed game is a slot with no bar; the hit / miss colors stay green and red.
@@ -266,6 +272,11 @@ function LabChart({ games, line, side, lines, onLine, absences = [], exits = [],
   const y = (v: number) => padT + (H - padT - padB) * (1 - v / top);
   const bw = (W - padL - 6) / Math.max(n, 1);
   const ticks = [0, top / 2, top].map((t) => Math.round(t));
+  const canBox = hasBoxScore(sportId);
+  const pos = (ev: React.PointerEvent) => { const svg = ref.current; if (!svg) return null; const r = svg.getBoundingClientRect(); return { x: ((ev.clientX - r.left) / r.width) * W, y: ((ev.clientY - r.top) / r.height) * H }; };
+  const slotAt = (x: number) => { const i = Math.floor((x - padL) / bw); return i >= 0 && i < n ? i : null; };
+  const barH = (v: number) => Math.max(3, y(0) - y(v));   // a zero still shows as a small bar, so misses at 0 are visible
+  const onBar = (p: { x: number; y: number }) => { const i = slotAt(p.x); if (i == null) return null; const g = gs[i]; if (!g || g.out || !g.eventId) return null; const v = g.value as number; return p.y >= y(0) - barH(v) - 6 && p.y <= y(0) + 4 ? i : null; };
   function pick(ev: React.PointerEvent) {
     const svg = ref.current; if (!svg) return;
     const r = svg.getBoundingClientRect(), py = ((ev.clientY - r.top) / r.height) * H;
@@ -276,7 +287,16 @@ function LabChart({ games, line, side, lines, onLine, absences = [], exits = [],
   return (
     <div className="lab-chart">
       <svg ref={ref} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Game by game results against the line"
-        onPointerDown={(e) => { drag.current = true; (e.target as Element).setPointerCapture?.(e.pointerId); pick(e); }} onPointerMove={(e) => { if (drag.current) pick(e); }} onPointerUp={() => { drag.current = false; }}>
+        onPointerDown={(e) => { drag.current = true; press.current = { x: e.clientX, y: e.clientY, moved: false }; (e.target as Element).setPointerCapture?.(e.pointerId); }}
+        onPointerMove={(e) => {
+          const p = pos(e); setHover(p ? slotAt(p.x) : null);
+          if (drag.current && press.current) { if (Math.abs(e.clientY - press.current.y) + Math.abs(e.clientX - press.current.x) > 4) press.current.moved = true; if (press.current.moved) pick(e); }
+        }}
+        onPointerUp={(e) => {
+          const pr = press.current; drag.current = false; press.current = null;
+          if (pr && !pr.moved) { const p = pos(e), i = p ? onBar(p) : null; if (i != null && canBox) { setBox(gs[i]); return; } pick(e); }
+        }}
+        onPointerLeave={() => { if (!drag.current) setHover(null); }} style={{ cursor: hover != null && gs[hover] && !gs[hover].out && canBox ? "pointer" : undefined }}>
         {ticks.map((t) => <g key={t}><line x1={padL} x2={W} y1={y(t)} y2={y(t)} stroke="var(--grid)" /><text x={padL - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--ink-3)">{t}</text></g>)}
         {/* team changes: a dashed divider and the new team's name; the first team is named at the left */}
         {gs.map((g, i) => {
@@ -291,40 +311,49 @@ function LabChart({ games, line, side, lines, onLine, absences = [], exits = [],
           const x = padL + i * bw + bw * 0.15, w = Math.max(2, bw * 0.7);
           if (g.out) {
             const a = g.out as Absence;
-            return <g key={i}><rect x={x} y={y(0) - 14} width={w} height={14} rx={2} fill="none" stroke="var(--ink-3)" strokeDasharray="2 2" />
+            return <g key={i}><rect x={x} y={y(0) - 14} width={w} height={14} rx={2} fill="none" stroke={hover === i ? "var(--ink)" : "var(--ink-3)"} strokeDasharray="2 2" />
               {w >= 16 ? <text x={x + w / 2} y={y(0) - 4} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="var(--ink-3)">OUT</text> : null}
-              <title>{`${md(a.date)} ${a.home === false ? "@" : "vs"} ${a.opp || ""}: missed${a.reason ? ` (${a.reason})` : ", reason not reported"}${a.note ? `. ${a.note}` : ""}`}</title>
               {n <= 20 ? <text x={x + w / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--ink-3)" opacity={0.6}>{a.opp || ""}</text> : null}</g>;
           }
           const v = g.value as number, hit = line != null && clears(v, line, side), ex = g.eventId ? exitOf.get(g.eventId) : null;
-          return <g key={i}><rect x={x} y={y(v)} width={w} height={Math.max(1, y(0) - y(v))} rx={2} fill={line == null ? "var(--ink-3)" : hit ? "var(--pos)" : "var(--neg)"} opacity={hit ? 0.9 : 0.55}><title>{`${md(g.date)} ${g.home === false ? "@" : "vs"} ${g.opp || ""}${g.team ? ` (for ${g.team})` : ""}: ${v}${ex ? `. Left early${ex.reason ? ` (${ex.reason})` : ""}${ex.returned ? ", returned" : ""}` : ""}`}</title></rect>
-            {ex ? <circle cx={x + w / 2} cy={y(v) - 6} r={3.2} fill="var(--warn)"><title>{`${md(g.date)}: ${ex.note}`}</title></circle> : null}
+          return <g key={i}><rect x={x} y={y(0) - barH(v)} width={w} height={barH(v)} rx={2} fill={line == null ? "var(--ink-3)" : hit ? "var(--pos)" : "var(--neg)"} opacity={hover === i ? 1 : hit ? 0.9 : 0.6} stroke={hover === i ? "var(--ink)" : "none"} strokeWidth={hover === i ? 1 : 0} />
+            {ex ? <circle cx={x + w / 2} cy={y(0) - barH(v) - 6} r={3.2} fill="var(--warn)" /> : null}
             {n <= 20 ? <text x={x + w / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--ink-3)">{g.opp || ""}</text> : null}</g>;
         })}
         {line != null ? <g><line x1={padL} x2={W} y1={y(line)} y2={y(line)} stroke="var(--accent)" strokeWidth={2} strokeDasharray="6 4" /><rect x={W - 58} y={y(line) - 18} width={56} height={16} rx={3} fill="var(--accent)" /><text x={W - 30} y={y(line) - 6} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--accent-ink)">{lineStr(line)}</text></g> : null}
       </svg>
-      <div className="note">Oldest on the left. Green cleared the {side === "under" ? "under" : "line"}, red didn't.{gaps.length ? " OUT marks a game he missed." : ""}{gs.some((g) => !g.out && g.eventId && exitOf.has(g.eventId)) ? " An amber dot means he left that game early." : ""}{gs.some((g) => !g.out && g.team) && new Set(gs.filter((g) => !g.out && g.team).map((g) => g.team)).size > 1 ? " The dashed line is a change of team." : ""}{gapsOff ? " Missed games show only without venue, opponent or other filters." : ""} Drag on the chart or click a row to move the line.</div>
+      {hover != null && gs[hover] ? (() => {
+        const g = gs[hover], cx0 = ((padL + (hover + 0.5) * bw) / W) * 100, right = cx0 > 58;
+        const v = g.value as number, hit = g.out || line == null ? null : clears(v, line, side);
+        return <GameHover sportId={sportId} g={g} name={name} pid={pid} market={market} yn={yn} valueText={yn ? (v > 0 ? "Yes" : "No") : String(v)} hit={hit}
+          exit={!g.out && g.eventId ? exitOf.get(g.eventId) || null : null} clickable={canBox && !g.out && !!g.eventId}
+          style={right ? { right: `${100 - cx0 + 2}%` } : { left: `${cx0 + 2}%` }} />;
+      })() : null}
+      {box ? <BoxScoreModal sportId={sportId} eventId={String(box.eventId)} pid={pid} title={`${md(box.date)} ${box.home === false ? "@" : "vs"} ${box.opp || ""}`} onClose={() => setBox(null)} /> : null}
+      <div className="note">Oldest on the left. Green cleared the {side === "under" ? "under" : "line"}, red didn't.{gaps.length ? " OUT marks a game he missed." : ""}{gs.some((g) => !g.out && g.eventId && exitOf.has(g.eventId)) ? " An amber dot means he left that game early." : ""}{gs.some((g) => !g.out && g.team) && new Set(gs.filter((g) => !g.out && g.team).map((g) => g.team)).size > 1 ? " The dashed line is a change of team." : ""}{gapsOff ? " Missed games show only without venue, opponent or other filters." : ""} Hover a bar for that game{canBox ? ", click it for the box score" : ""}. Drag on the chart or click a row to move the line.</div>
     </div>
   );
 }
 
 /* team history, games missed and why, games he left early (12/24). One line each; details on hover. */
-function LabContext({ pc, games, market }: { pc: PlayerContext; games: any[]; market: string }) {
+function LabContext({ pc, games, market, sportId, yn }: { pc: PlayerContext; games: any[]; market: string; sportId: string; yn: boolean }) {
   const moves = pc.moves.filter((m) => m.season !== "prior").slice(-2);
   const cur = pc.stints.filter((s) => s.season === "cur");
   const avgs = moves.length ? stintAverages(games, pc.stints).filter((s) => s.games > 0).slice(-3).reverse() : [];
   const abs = pc.absences, shown = abs.slice(0, 5), exits = pc.exits.slice(0, 3);
-  const absText = (a: Absence) => `${md(a.date)} ${a.home === false ? "@" : "vs"} ${a.opp || "?"}${a.reason ? ` (${a.reason})` : ""}`;
+  const absText = (a: Absence) => `${md(a.date)} ${a.home === false ? "@" : "vs"} ${a.opp || "?"} (${a.reason || "reason not reported"})`;
+  const verb = (m: any) => (m.season === "offseason" ? "New team" : /traded|dealt|acquired|trade/i.test(m.note || "") ? "Traded" : /claimed/i.test(m.note || "") ? "Claimed off waivers" : /signed/i.test(m.note || "") ? "Signed" : "Moved");
+  const fmtAvg = (v: number | null) => (v == null ? "–" : yn ? `${Math.round(v * 100)}%` : v.toFixed(1));
   return (
     <div className="lab-context">
       {moves.map((m, i) => (
         <div key={i} className="lab-ctx-line" title={m.note || undefined}>
-          <b>{m.season === "offseason" ? `New team: ${m.from} → ${m.to}` : `${/traded|dealt|acquired|trade/i.test(m.note || "") ? "Traded" : /claimed/i.test(m.note || "") ? "Claimed off waivers" : /signed/i.test(m.note || "") ? "Signed" : "Moved"}: ${m.from} → ${m.to}`}</b>
+          <b>{verb(m)}:</b> <Team sport={sportId} ab={m.from} /> → <Team sport={sportId} ab={m.to} />
           {m.season === "offseason" ? " (offseason)" : m.at ? `, ${md(m.at)}` : `, between ${md(m.lastOld)} and ${md(m.firstNew)}`}
           {m.season !== "offseason" ? `. ${cur.length ? cur[cur.length - 1].n : 0} game${cur.length && cur[cur.length - 1].n === 1 ? "" : "s"} with ${m.to}` : ""}.
         </div>
       ))}
-      {avgs.length > 1 ? <div className="lab-ctx-line num">{market}: {avgs.map((s, i) => <span key={i}>{i ? ", " : ""}<b>{s.avg != null ? s.avg.toFixed(1) : "–"}</b> with {s.team}{s.season === "prior" ? " last season" : ""} ({s.games} g)</span>)}{avgs.some((s) => s.games < 5) ? <span className="note"> (small sample)</span> : null}</div> : null}
+      {avgs.length > 1 ? <div className="lab-ctx-line num">{market}: {avgs.map((s, i) => <span key={i}>{i ? ", " : ""}<b>{fmtAvg(s.avg)}</b> with {s.team}{s.season === "prior" ? " last season" : ""} ({s.games} g)</span>)}{avgs.some((s) => s.games < 5) ? <span className="note"> (small sample)</span> : null}</div> : null}
       {pc.loading && !abs.length ? <div className="lab-ctx-line note">Checking games missed this season…</div>
         : abs.length ? (
           <div className="lab-ctx-line">

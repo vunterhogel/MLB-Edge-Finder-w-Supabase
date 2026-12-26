@@ -293,6 +293,16 @@ button.name:hover { color: var(--accent); text-decoration: underline; text-under
 .drawer-body > * { flex-shrink: 0; }
 .lab-stats .stat { padding: 10px 14px; } .lab-stats .stat .v { font-size: 21px; }
 .lab-chart svg { width: 100%; height: 190px; display: block; touch-action: none; cursor: ns-resize; }
+/* Trend Lab game hover card and box score (12/26) */
+.lab-chart { position: relative; }
+.lab-hover { position: absolute; top: 6px; width: 260px; max-width: 70%; z-index: 5; pointer-events: none; background: var(--raise); border-radius: 8px; box-shadow: var(--shadow); padding: 10px 12px; display: grid; gap: 4px; font-size: 12.5px; }
+.lab-hover .avatar { width: 40px; height: 40px; }
+.lab-hover-line { color: var(--ink-2); } .lab-hover-line b { color: var(--ink); font-weight: 650; }
+.lab-hover-line.pos b, .lab-hover-line.pos { color: var(--pos); } .lab-hover-line.neg b, .lab-hover-line.neg { color: var(--neg); } .lab-hover-line.warn { color: var(--warn); }
+.lab-ctx-line .team { height: 18px; min-width: 30px; font-size: 10.5px; vertical-align: 1px; }
+.dialog.boxdlg { width: min(980px, 100%); max-height: 88vh; overflow: auto; gap: 4px; }
+.box-scroll { overflow-x: auto; }
+.box-tbl { font-size: 12.5px; } .box-tbl td, .box-tbl th { height: 30px; padding-left: 6px; padding-right: 6px; } .box-tbl tr.me td { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 650; }
 .lab-ladder { border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
 .lab-ladder .tbl td:first-child, .lab-ladder .tbl th:first-child { padding-left: 12px; }
 .lab-price { width: 74px; height: 28px; padding: 0 8px; text-align: right; font-size: 13px; }
