@@ -124,6 +124,9 @@ function save(next: Card) {
   subs.forEach((f) => f());
 }
 export const getCard = () => card;
+// sync (core/syncSetup.ts): another device's card replaces this one; changes here are announced
+export function replaceCard(next: Card) { if (next && Array.isArray(next.picks)) save({ picks: next.picks, settings: { ...DEFAULT_SETTINGS, ...next.settings } }); }
+export function subscribeCard(f: () => void) { subs.add(f); return () => { subs.delete(f); }; }
 export function useCard(): Card { return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => card); }
 export function setSettings(patch: Partial<CardSettings>) { save({ ...card, settings: { ...card.settings, ...patch } }); }
 

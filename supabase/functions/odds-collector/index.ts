@@ -44,6 +44,10 @@ async function gzipBase64(text: string): Promise<string> {
 
 async function tick(sb: any, key: string, dryRun: boolean, notes: any) {
   const now = new Date();
+  // paused from the app (proxy_settings.auto_paused_until, 2026-12-26): nothing is listed or pulled until then
+  const { data: setting } = await sb.from("proxy_settings").select("auto_paused_until").eq("id", 1).maybeSingle();
+  const pausedUntil = setting && setting.auto_paused_until ? Date.parse(setting.auto_paused_until) : NaN;
+  if (Number.isFinite(pausedUntil) && pausedUntil > now.getTime()) { notes.paused = setting.auto_paused_until; return { credits: 0, remaining: null }; }
   const to = new Date(now.getTime() + LOOKAHEAD_MIN * 60000);
   const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
   // 1. upcoming games, every sport (the events endpoint costs no credits)
@@ -61,7 +65,9 @@ async function tick(sb: any, key: string, dryRun: boolean, notes: any) {
   // 2. what is already done this month, and the app's manual pulls
   const monthStart = new Date(now.getTime() - 32 * 86400000).toISOString();
   const { data: done } = await sb.from("odds_pulls").select("sport, odds_event_id, kind, credits, captured_at").gte("captured_at", monthStart).order("captured_at");
-  const { data: manualRows } = await sb.from("odds_manual_pulls").select("sport_key, odds_event_id, pulled_at").gte("pulled_at", new Date(now.getTime() - 4 * 3600000).toISOString());
+  // only whole-game pulls stand in for an automatic one: an alternate-line ladder (scope "alt:...", 2026-12-26) prices
+  // one market, so it doesn't. Rows logged before scopes existed (scope null) were whole-game pulls.
+  const { data: manualRows } = await sb.from("odds_manual_pulls").select("sport_key, odds_event_id, pulled_at").gte("pulled_at", new Date(now.getTime() - 4 * 3600000).toISOString()).or("scope.is.null,scope.eq.board");
   const keyToSport = Object.fromEntries(Object.entries(SPORTS).map(([s, c]) => [c.oddsSport, s]));
   const manual: Record<string, string> = {};
   for (const m of manualRows || []) { const k = `${keyToSport[m.sport_key] ?? m.sport_key}|${m.odds_event_id}`; if (!manual[k] || m.pulled_at > manual[k]) manual[k] = m.pulled_at; }

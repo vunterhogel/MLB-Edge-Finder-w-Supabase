@@ -39,6 +39,10 @@ export async function oddsProxyFetch(path: string, query: string) {
   if (r.status === 401) {
     const body = await r.clone().json().catch(() => null);
     if (body && body.error === "access-code" && (await askAccessCode(body.message || "Odds pulls need an access code."))) r = await go();
+  } else if (r.status === 423) {
+    // pulls paused from Data and access (2026-12-26)
+    const body = await r.clone().json().catch(() => null);
+    toast((body && body.message) || "Odds pulls are paused right now.");
   } else if (r.status === 429) {
     const body = await r.clone().json().catch(() => null);
     if (body && body.error === "code-cap") toast(body.message || "This access code's monthly credit limit is used up.");

@@ -80,7 +80,7 @@ function form(profile) {
     table: pitcher
       ? { cols: ["window", "IP", "ERA", "K", "K/9", "BB/9"], rows: rows.map((r) => [`L${r.n}`, outsToIp(r.outs), displayNum(r.era, 2), r.so, displayNum(r.k9, 1), displayNum(r.bb9, 1)]) }
       : { cols: ["window", "H-AB", "AVG", "HR", "TB/G", "HRR/G", "K%"], rows: rows.map((r) => [`L${r.n}`, `${r.h}-${r.ab}`, displayRate(r.avg), r.hr, displayNum(r.tbG, 2), displayNum(r.hrrG, 2), r.kRate != null ? pct(r.kRate) : "—"]) },
-    cats: cats.map(({ fn, ...c }) => c),
+    cats: cats.map(({ fn: _fn, ...c }) => c),
     games: logs.map((x) => ({ date: x.date ? x.date.slice(5) : "", opp: x.opponent || "", homeAway: x.homeAway || "", v: Object.fromEntries(cats.map((c) => [c.key, c.fn(x.stat || {})])) })),
   };
 }

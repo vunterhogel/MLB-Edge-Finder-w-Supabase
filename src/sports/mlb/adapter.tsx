@@ -7,7 +7,7 @@ import { MODEL_VERSION, POSTSEASON, calculatePlatoonAdjustment, calculateOppPitc
 import { clamp } from "../../core/math";
 import { normName } from "../../core/odds";
 import { playerView } from "./view";
-import { actualFor, findPlayerInSlate, gradeBet, gradeLine, profitUnits } from "./settle";
+import { actualFor, findPlayerInSlate, gradeBet, gradeLine } from "./settle";
 import { createStorage } from "../../core/storage";
 import { trendValueForGame } from "./data";
 

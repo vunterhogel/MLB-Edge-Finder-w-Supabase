@@ -348,7 +348,7 @@ export async function fetchAthleteGamelog(athleteId, n = 4, season = null) {
         team: (ev.team && ev.team.abbreviation) || null, teamId: ev.team && ev.team.id != null ? String(ev.team.id) : null,
         score: ev.score || null,
         result: ev.gameResult || null,
-        ...(statsByEvent[eid] || {}),
+        ...statsByEvent[eid],
       };
     });
     // most recent first, the whole season (12/24: this used to keep only the last GAMELOG_ROWS = 8, so Trends' Season,

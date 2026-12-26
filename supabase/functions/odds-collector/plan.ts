@@ -12,6 +12,8 @@
      - open pulls only spend today's share: (cap - used before today) / days left in the month, keeping enough
        back for the close pulls still to come today
      - nothing runs when the account itself is below ACCOUNT_FLOOR credits
+     - 2026-12-26: the account is shared (PropLeague), so a day's pulls also stay within an even share of what the
+       account has left above the floor until the plan resets (the 1st), and no pull may take it below the floor
    The cron ticks every 5 minutes; each window is 10 minutes wide, so every game gets two chances per pull. */
 
 export const OPEN_WINDOW: [number, number] = [175, 185];   // minutes before the start
@@ -56,7 +58,9 @@ export function planTick(inp: PlanInput): Plan {
   const usedToday = monthRows.filter((d) => dayIn(d.at, tz) === today).reduce((a, d) => a + (d.credits || 0), 0);
   const recent = inp.done.filter((d) => d.credits > 0).slice(-30);
   const estCost = recent.length ? Math.ceil(recent.reduce((a, d) => a + d.credits, 0) / recent.length) : DEFAULT_COST;
-  const allowanceToday = Math.max(0, (inp.cap - (usedMonth - usedToday)) / daysLeft);
+  // today's share of the account's own credits above the floor (what's left now, plus what today already used)
+  const accountShare = inp.accountRemaining == null ? Infinity : usedToday + Math.max(0, inp.accountRemaining - inp.accountFloor) / daysLeft;
+  const allowanceToday = Math.max(0, Math.min((inp.cap - (usedMonth - usedToday)) / daysLeft, accountShare));
   const doneKey = new Set(inp.done.map((d) => `${d.sport}|${d.eventId}|${d.kind}`));
   const mins = (e: PlanEvent) => (Date.parse(e.commence) - now) / 60000;
   const manualAgo = (e: PlanEvent) => { const t = inp.manual[`${e.sport}|${e.eventId}`]; return t ? (now - Date.parse(t)) / 60000 : Infinity; };
@@ -78,6 +82,7 @@ export function planTick(inp: PlanInput): Plan {
       if (floorHit) { skipped.push({ ...base, why: `account below ${inp.accountFloor} credits` }); continue; }
       if (manualAgo(e) <= (kind === "open" ? MANUAL_COVERS_OPEN_MINS : MANUAL_COVERS_CLOSE_MINS)) { skipped.push({ ...base, why: "pulled manually just before" }); continue; }
       if (usedMonth + spent + estCost > inp.cap) { skipped.push({ ...base, why: "monthly cap reached" }); continue; }
+      if (inp.accountRemaining != null && inp.accountRemaining - spent - estCost < inp.accountFloor) { skipped.push({ ...base, why: `would take the account below ${inp.accountFloor} credits` }); continue; }
       if (kind === "open" && usedToday + spent + estCost + reserveToday > allowanceToday) { skipped.push({ ...base, why: "today's share is kept for the close pulls" }); continue; }
       pulls.push({ ...base, minsToStart: Math.round(mins(e)), estCost });
       spent += estCost;

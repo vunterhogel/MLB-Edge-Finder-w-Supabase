@@ -38,7 +38,14 @@ const chrome = { v: 0, theme: readLS("ef_theme_v1", "dark"), navMin: readLS("ef_
 const subs = new Set();
 const bump = () => { chrome.v++; subs.forEach((f) => f()); };
 export function useChrome() { useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => chrome.v); return chrome; }
-export function applyTheme() { try { document.documentElement.dataset.theme = chrome.theme; } catch { /* ignore */ } }
+export function applyTheme() {
+  try {
+    document.documentElement.dataset.theme = chrome.theme;
+    // the phone's status bar and app switcher follow the theme (Add to Home Screen)
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute("content", chrome.theme === "light" ? "#f4f5f7" : "#0e1012");
+  } catch { /* ignore */ }
+}
 export function setTheme(t) { chrome.theme = t; writeLS("ef_theme_v1", t); applyTheme(); bump(); }
 export function setNavMin(v) { chrome.navMin = v; writeLS("ef_nav_min_v1", v); bump(); }
 export function setNavOpen(v) { chrome.navOpen = v; bump(); }
@@ -51,7 +58,7 @@ export function toast(text, undo = null, action = null) {
   setTimeout(() => dismissToast(id), undo || action ? 7000 : 3600);
 }
 export function dismissToast(id) { if (!chrome.toasts.some((t) => t.id === id)) return; chrome.toasts = chrome.toasts.filter((t) => t.id !== id); bump(); }
-// in-app replacement for window.confirm: confirmDialog({ title, body, confirm, danger, onConfirm })
+// in-app replacement for window.confirm: confirmDialog({ title, body, confirm, cancel, danger, onConfirm })
 export function confirmDialog(d) { chrome.dialog = d; bump(); }
 const closeDialog = () => { chrome.dialog = null; bump(); };
 // cancel: close, and tell the caller (Escape, the scrim and the Cancel button all count)
@@ -90,7 +97,7 @@ export function DialogHost() {
         {d.input ? <input className="field" style={{ width: "100%", marginTop: 12 }} aria-label={d.input.label} placeholder={d.input.placeholder || ""} type={d.input.type || "text"} autoFocus value={text}
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && text.trim()) confirm(); }} /> : null}
         <footer>
-          {d.onConfirm ? <Btn onClick={cancelDialog}>Cancel</Btn> : null}
+          {d.onConfirm ? <Btn onClick={cancelDialog}>{d.cancel || "Cancel"}</Btn> : null}
           <Btn kind={d.danger ? "danger" : "primary"} autoFocus={!d.input} disabled={!!d.input && !text.trim()} onClick={confirm}>{d.confirm || "OK"}</Btn>
         </footer>
       </div>

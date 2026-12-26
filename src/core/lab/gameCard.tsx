@@ -60,8 +60,10 @@ const minutesOf = (sportId: string, g: any) => {
 const resultOf = (row: any) => (row && row.result ? `${row.result}${row.score ? ` ${row.score}` : ""}` : null);
 
 /** the card shown while hovering a bar (or an OUT slot) */
-export function GameHover({ sportId, g, name, pid, market, yn, valueText, hit, exit, clickable, style }: {
+export function GameHover({ sportId, g, name, pid, market, yn, valueText, hit, exit, clickable, style, onBox, onClose }: {
   sportId: string; g: any; name: string; pid: string; market: string; yn: boolean; valueText: string; hit: boolean | null; exit: Exit | null; clickable: boolean; style: React.CSSProperties;
+  /** set when the card was pinned by a tap (phone): it takes taps, with a Box score button and a close button */
+  onBox?: () => void; onClose?: () => void;
 }) {
   const [imgOk, setImgOk] = useState(true);
   const img = headshotUrl(sportId, pid);
@@ -69,7 +71,8 @@ export function GameHover({ sportId, g, name, pid, market, yn, valueText, hit, e
   const team = out ? out.team : g.team;
   const head = `${md(g.date)} ${(out ? out.home : g.home) === false ? "@" : "vs"} ${(out ? out.opp : g.opp) || ""}`;
   return (
-    <div className="lab-hover" style={style} role="tooltip">
+    <div className={cx("lab-hover", onClose && "pinned")} style={style} role={onClose ? "dialog" : "tooltip"} aria-label={onClose ? `${name}, ${head}` : undefined}>
+      {onClose ? <button type="button" className="lab-hover-x" aria-label="Close" onClick={onClose}><X size={14} /></button> : null}
       <div className="row" style={{ gap: 10, alignItems: "flex-start" }}>
         {img && imgOk ? <img src={img} alt="" className="avatar" onError={() => setImgOk(false)} /> : null}
         <div className="grow" style={{ minWidth: 0 }}>
@@ -81,7 +84,7 @@ export function GameHover({ sportId, g, name, pid, market, yn, valueText, hit, e
         <div className={cx("lab-hover-line", hit == null ? "" : hit ? "pos" : "neg")}><b>{market}: {valueText}</b>{hit == null ? "" : hit ? (yn ? " (hit)" : " (cleared)") : (yn ? " (missed)" : " (short)")}</div>
         {statLine(sportId, g.row) ? <div className="lab-hover-line num">{statLine(sportId, g.row)}</div> : null}
         {exit ? <div className="lab-hover-line warn">Left early{exit.reason ? ` (${exit.reason}` : ""}{exit.returned ? `${exit.reason ? ", " : " ("}returned` : ""}{exit.reason || exit.returned ? ")" : ""}</div> : null}
-        {clickable ? <div className="note" style={{ marginTop: 4 }}>Click for the box score</div> : null}
+        {onBox ? <button type="button" className="btn sm lab-hover-box" onClick={onBox}>Box score</button> : clickable && !onClose ? <div className="note" style={{ marginTop: 4 }}>Click for the box score</div> : null}
       </>}
     </div>
   );
@@ -168,7 +171,10 @@ const tcolor = (sportId: string, ab: string) => { const st = teamColor(sportId, 
 const isZero = (v: string) => v === "0" || v === "0-0" || v === "0.0" || v === "0:00" || v === "--";
 
 function BoxTableView({ sportId, team, tb, pid, market, all, color }: { sportId: string; team: BoxTeam; tb: BoxTable; pid: string; market: string; all: boolean; color: string | null }) {
-  const cols = colsFor(sportId, tb, all), hl = hlCols(sportId, market, tb);
+  const hl = hlCols(sportId, market, tb);
+  // on a phone the market's columns come first, right after the name, so they're on screen without scrolling (2026-12-26)
+  const narrow = typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(max-width: 900px)").matches;
+  const cols0 = colsFor(sportId, tb, all), cols = narrow ? [...cols0.filter((i) => hl.has(i)), ...cols0.filter((i) => !hl.has(i))] : cols0;
   const showGroups = sportId === "nba" && tb.rows.some((r) => r.starter) && tb.rows.some((r) => !r.starter);
   const groups: [string | null, BoxRow[]][] = showGroups ? [["Starters", tb.rows.filter((r) => r.starter)], ["Bench", tb.rows.filter((r) => !r.starter)]] : [[null, tb.rows]];
   const pm = tb.labels.indexOf("+/-");
@@ -259,7 +265,7 @@ export function BoxScoreModal({ sportId, eventId, pid, title, market = "", onClo
             </div>
             <div className="box-tabs" role="tablist">
               {ordered.map((t) => <button key={t.ab} role="tab" aria-selected={cur === t.ab} className={cx("box-tab", cur === t.ab && "on")} style={cur === t.ab ? { boxShadow: `inset 0 -3px 0 ${colors[t.ab]}` } : undefined} onClick={() => setTab(t.ab)}>
-                <Team sport={sportId} ab={t.ab} /> {t.name}{hasMe(t) ? <span className="note"> · his team</span> : null}</button>)}
+                <Team sport={sportId} ab={t.ab} /> <span className="hide-s">{t.name}</span>{hasMe(t) ? <span className="note"><span className="hide-s"> · </span>his team</span> : null}</button>)}
               {ordered.length === 2 ? <button role="tab" aria-selected={cur === "__cmp"} className={cx("box-tab", cur === "__cmp" && "on")} onClick={() => setTab("__cmp")}>Team stats</button> : null}
               <span className="grow" />
               {sportId === "nhl" && cur !== "__cmp" ? <button className="linkbtn" onClick={() => setAll(!all)}>{all ? "Fewer columns" : "Show all columns"}</button> : null}

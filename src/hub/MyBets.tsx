@@ -62,8 +62,8 @@ const BetRow = React.memo(function BetRow({ b, showSport, checked, onCheck, onOd
       <td className="r num hide-s" title={checkedAt}>{b.currentOdds != null
         ? <><span className="dim">{b.closing ? "close" : "now"}</span> {fOdds(b.currentOdds)} <span className={tone(b.clv)} title={b.live ? "Price movement since you bet" : "Closing line value"}>{b.clv != null ? fDelta(b.clv * 100, 1) : ""}</span></>
         : b.lineMissing ? <Badge kind="warn" title="Line not found: scratched, settled, or moved off your number">No line</Badge> : <span className="dim">{"–"}</span>}</td>
-      <td><StatusBadge status={b.status} />{b.actual != null ? <span className="dim num" title="Actual result"> &nbsp;{b.actual}</span> : null}</td>
-      <td className={cx("r num", tone(net))}>{net == null ? <span className="dim">{"–"}</span> : fUnits(net)}</td>
+      <td><StatusBadge status={b.status} />{b.actual != null ? <span className="dim num" title="Actual result"> &nbsp;{b.actual}</span> : null}{net != null ? <div className={cx("show-s sub num", tone(net))}>{fUnits(net)}</div> : null}</td>
+      <td className={cx("r num hide-s", tone(net))}>{net == null ? <span className="dim">{"–"}</span> : fUnits(net)}</td>
       <td className="r hide-s"><Btn sm icon kind="ghost" aria-label={`Remove ${b.name}`} title="Remove this bet" onClick={() => onRemove(b)}><X /></Btn></td>
     </tr>
   );
@@ -98,6 +98,8 @@ export default function MyBets({ active = true }) {
   const view = useMemo(() => filterSortBets(bets, f, matchesQuery), [bets, f]);
   const facets = useMemo(() => betFacets(bets, f.date), [bets, f.date]);
   const moreCount = ["minModel", "minEdge", "maxEdge", "minOdds", "maxOdds", "minDelta", "maxDelta"].filter((k) => f[k] !== "").length + (f.dirAligned ? 1 : 0);
+  // on a phone the status, date, games, markets and books filters sit in the Filters sheet, so its count includes them
+  const phoneCount = moreCount + (f.side !== "all" ? 1 : 0) + (f.status !== "all" ? 1 : 0) + (f.date !== "all" ? 1 : 0) + f.games.length + f.types.length + f.books.length;
   const selected = view.filter((b) => sel.has(idOf(b)));
   const sum = summarize(view);
 
@@ -265,13 +267,20 @@ export default function MyBets({ active = true }) {
         <div className="bar">
           <Seg label="Sport" value={sportFilter} onChange={setSportFilter} options={BET_SEG} />
           <SearchField value={f.search} onChange={(search) => set({ search })} placeholder="Search player or team" width={200} />
-          <Select label="Status" value={f.status} onChange={(status) => set({ status })} options={[["all", "All statuses"], ["open", "Open"], ["settled", "Settled"], ["won", "Won"], ["lost", "Lost"], ["push", "Push"], ["void", "Void"]]} />
-          <Select label="Date" value={f.date} onChange={setDate} options={[["all", "All dates"], ...(onlyParlays ? parlayDates : facets.dates).map((d) => [d, fDay(d)])]} />
+          <span className={onlyParlays ? "" : "hide-s"}><Select label="Status" value={f.status} onChange={(status) => set({ status })} options={[["all", "All statuses"], ["open", "Open"], ["settled", "Settled"], ["won", "Won"], ["lost", "Lost"], ["push", "Push"], ["void", "Void"]]} /></span>
+          <span className={onlyParlays ? "" : "hide-s"}><Select label="Date" value={f.date} onChange={setDate} options={[["all", "All dates"], ...(onlyParlays ? parlayDates : facets.dates).map((d) => [d, fDay(d)])]} /></span>
           {!onlyParlays ? (<>
-            <MultiPick label="Games" selected={f.games} options={facets.games} labels={Object.fromEntries(facets.games.map((g) => [g, String(g).replace("@", " at ")]))} onChange={(games) => set({ games })} />
-            <MultiPick label="Markets" selected={f.types} options={facets.types} onChange={(types) => set({ types })} />
-            <MultiPick label="Books" selected={f.books} options={facets.books} labels={BOOK_LABELS} onChange={(books) => set({ books })} />
-            <Pop width={320} button={(o, t) => <Btn on={o || moreCount > 0 || f.side !== "all"} onClick={t}><ListFilter />Filters{moreCount + (f.side !== "all" ? 1 : 0) ? ` (${moreCount + (f.side !== "all" ? 1 : 0)})` : ""}</Btn>}>
+            <span className="hide-s"><MultiPick label="Games" selected={f.games} options={facets.games} labels={Object.fromEntries(facets.games.map((g) => [g, String(g).replace("@", " at ")]))} onChange={(games) => set({ games })} /></span>
+            <span className="hide-s"><MultiPick label="Markets" selected={f.types} options={facets.types} onChange={(types) => set({ types })} /></span>
+            <span className="hide-s"><MultiPick label="Books" selected={f.books} options={facets.books} labels={BOOK_LABELS} onChange={(books) => set({ books })} /></span>
+            <Pop width={320} button={(o, t) => <Btn on={o || moreCount > 0 || f.side !== "all" || phoneCount > 0} onClick={t}><ListFilter />Filters<span className="hide-s">{moreCount + (f.side !== "all" ? 1 : 0) ? ` (${moreCount + (f.side !== "all" ? 1 : 0)})` : ""}</span><span className="show-si">{phoneCount ? ` (${phoneCount})` : ""}</span></Btn>}>
+              {/* on a phone the toolbar's other filters move in here (2026-12-26) */}
+              <div className="show-s"><div className="grid" style={{ gap: 10, paddingBottom: 10, marginBottom: 2, borderBottom: "1px solid var(--line)" }}>
+                <Field label="Status"><Select sm label="Status" value={f.status} onChange={(status) => set({ status })} options={[["all", "All statuses"], ["open", "Open"], ["settled", "Settled"], ["won", "Won"], ["lost", "Lost"], ["push", "Push"], ["void", "Void"]]} /></Field>
+                <Field label="Date"><Select sm label="Date" value={f.date} onChange={setDate} options={[["all", "All dates"], ...(onlyParlays ? parlayDates : facets.dates).map((d) => [d, fDay(d)])]} /></Field>
+                <Field label="Sort"><Select sm label="Sort" value={(onlyParlays ? PARLAY_SORTS : SORTS).some(([k]) => k === f.sort) ? f.sort : "recent"} onChange={(sort) => set({ sort })} options={onlyParlays ? PARLAY_SORTS : SORTS} /></Field>
+                <div className="row wrap"><MultiPick label="Games" selected={f.games} options={facets.games} labels={Object.fromEntries(facets.games.map((g) => [g, String(g).replace("@", " at ")]))} onChange={(games) => set({ games })} /><MultiPick label="Markets" selected={f.types} options={facets.types} onChange={(types) => set({ types })} /><MultiPick label="Books" selected={f.books} options={facets.books} labels={BOOK_LABELS} onChange={(books) => set({ books })} /></div>
+              </div></div>
               <label className="frow" style={{ gridTemplateColumns: "1fr 150px" }}><span>Side</span><Select sm label="Side" value={f.side} onChange={(side) => set({ side })} options={[["all", "All sides"], ...facets.sides.map((s) => [s, s[0].toUpperCase() + s.slice(1)])]} /></label>
               <Field label="Minimum model %"><TextIn value={f.minModel} onChange={(minModel) => set({ minModel })} /></Field>
               <Field label="Minimum edge %"><TextIn value={f.minEdge} onChange={(minEdge) => set({ minEdge })} /></Field>
@@ -283,7 +292,7 @@ export default function MyBets({ active = true }) {
               <Switch on={f.dirAligned} onChange={(dirAligned) => set({ dirAligned })} title="Only bets where the projection sat on the bet's side of the line">Projection agreed with the side</Switch>
             </Pop>
           </>) : null}
-          <Select label="Sort" value={(onlyParlays ? PARLAY_SORTS : SORTS).some(([k]) => k === f.sort) ? f.sort : "recent"} onChange={(sort) => set({ sort })} options={onlyParlays ? PARLAY_SORTS : SORTS} />
+          <span className={onlyParlays ? "" : "hide-s"}><Select label="Sort" value={(onlyParlays ? PARLAY_SORTS : SORTS).some(([k]) => k === f.sort) ? f.sort : "recent"} onChange={(sort) => set({ sort })} options={onlyParlays ? PARLAY_SORTS : SORTS} /></span>
           {betFiltersActive(f) ? <Btn sm kind="ghost" onClick={() => { setShown(300); setF((p) => ({ ...EMPTY_BET_FILTERS, sort: p.sort })); }}>Clear</Btn> : null}
         </div>
         {!onlyParlays && bets.length > 0 ? (
@@ -309,7 +318,7 @@ export default function MyBets({ active = true }) {
               <thead><tr>
                 <th style={{ width: 36 }}><input type="checkbox" className="check" aria-label="Select every bet in view" checked={selected.length > 0 && selected.length === view.length} onChange={(e) => setSel(e.target.checked ? new Set(view.map(idOf)) : new Set())} /></th>
                 <th>Player</th><th className="hide-s">Pick</th><th className="hide-s hide-t">Game</th><th className="r hide-s hide-m" title="Model projection, and how far it sat on your side of the line">Projection</th><th className="r">Odds</th><th className="r hide-s">Units</th>
-                <th className="r hide-s">Model</th><th className="r hide-s hide-m">Edge</th><th className="r hide-s">EV</th><th className="r hide-s" title="The current or closing price, and how far the market moved toward your side (in points of probability)">Line move</th><th>Result</th><th className="r">Net</th><th className="hide-s" style={{ width: 40 }} />
+                <th className="r hide-s">Model</th><th className="r hide-s hide-m">Edge</th><th className="r hide-s">EV</th><th className="r hide-s" title="The current or closing price, and how far the market moved toward your side (in points of probability)">Line move</th><th>Result</th><th className="r hide-s">Net</th><th className="hide-s" style={{ width: 40 }} />
               </tr></thead>
               <tbody>{groups.map(([d, list], i) => {
                 if (budget <= 0) return null;

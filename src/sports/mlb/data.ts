@@ -308,7 +308,7 @@ export async function fetchPlayerAnalysisProfile(player, season, throughDate) {
     pitcherSeason.recentLog = pitcherRecentLog;
     pitcherSeason.expIp = expectedStartIP(pitcherSeason.ip, pitcherSeason.gs, pitcherSeason.gp, pitcherRecentLog);
   }
-  const merged = { ...player, ...(bio || {}) };
+  const merged = { ...player, ...bio };
   const kind = primaryPlayerKind(merged, hitterSeason, pitcherSeason);
   let statcastBatter = null, statcastPitcher = null;
   if (hitterSeason || kind === "hitter") statcastBatter = await fetchPlayerSeasonStatcast(id, "batter", season, throughDate).catch((e) => ({ verdict: `blocked:${e.message || "csv"}`, source: "savant_csv" }));

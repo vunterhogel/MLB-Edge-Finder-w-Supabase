@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from "react";
+import { lazyPage } from "./ui/lazy";
 import { CalendarCheck, Database, Layers, Moon, Sparkles, PanelLeftClose, PanelLeftOpen, RotateCcw, Sun, Ticket, TrendingUp } from "lucide-react";
 import MLBApp from "./App";
 import NFLApp from "./sports/nfl/Page";
 import NBAApp from "./sports/nba/Page";
 import NHLApp from "./sports/nhl/Page";
-import ParlayBuilder from "./parlay/ParlayBuilder";
-import Optimizer from "./optimizer/Optimizer";
+// the Parlay builder and Picks optimizer load the first time they're opened (2026-12-26: a smaller first download)
+const ParlayBuilder = lazyPage(() => import("./parlay/ParlayBuilder"));
+const Optimizer = lazyPage(() => import("./optimizer/Optimizer"));
 import Today from "./hub/Today";
 import MyBets from "./hub/MyBets";
 import MyStats from "./hub/MyStats";
 import { openDataAccess } from "./hub/DataAccess";
+import { startSync } from "./core/syncSetup";
 import { useHubBets } from "./hub/useHubBets";
 import { HUB_SPORTS } from "./hub/sports";
 import { useParlays } from "./parlay/store";
@@ -69,7 +72,7 @@ function Sidebar({ route, navigate, onFreshSports }) {
       <div className="side-foot">
         <div className="credits" title="Odds credits left this month"><span>Odds credits</span><b className={cx("num", credits != null && credits < 1000 && "warn")}>{credits != null ? credits.toLocaleString() : "–"}</b></div>
         <button type="button" className="ghostline row" onClick={onFreshSports} title="Every sport back to today's slate: clears loaded games, pulled odds and filters. Tracked bets, stats and board logs are kept."><RotateCcw size={14} />Fresh start, all sports</button>
-        <button type="button" className="ghostline row" onClick={openDataAccess} title="Your odds access code, and moving all of your data to another site address or device"><Database size={14} />Data and access</button>
+        <button type="button" className="ghostline row" onClick={openDataAccess} title="Your access code, sync across devices, the odds-pull switch and backups"><Database size={14} />Data and access</button>
         <div className="row" style={{ justifyContent: "space-between" }}>
           <Btn sm icon kind="ghost" aria-label={c.theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"} title="Switch theme" onClick={() => setTheme(c.theme === "dark" ? "light" : "dark")}>{c.theme === "dark" ? <Sun /> : <Moon />}</Btn>
           <Btn sm icon kind="ghost" className="hide-s navtoggle" aria-label={c.navMin ? "Expand the sidebar" : "Collapse the sidebar"} title={c.navMin ? "Expand the sidebar" : "Collapse the sidebar"} onClick={() => setNavMin(!c.navMin)}>{c.navMin ? <PanelLeftOpen /> : <PanelLeftClose />}</Btn>
@@ -107,6 +110,8 @@ export default function Root() {
     });
   }
   useEffect(() => { setVisited((v) => (v.has(route.page) ? v : new Set([...v, route.page]))); }, [route.page]);
+  // keep this device's bets, logs and settings in step with the access code's copy on the server (core/syncSetup.ts)
+  useEffect(() => { startSync(); }, []);
   useEffect(() => {
     document.title = `Edge Finder: ${LABEL[route.page] || ""}${route.tab ? `, ${TAB_LABEL[route.tab] || route.tab}` : ""}`;
   }, [route]);
@@ -125,8 +130,8 @@ export default function Root() {
         {page("today", <Today active={route.page === "today"} navigate={navigate} />)}
         {page("bets", <MyBets active={route.page === "bets"} />)}
         {page("stats", <MyStats active={route.page === "stats"} />)}
-        {page("parlay", <ParlayBuilder active={route.page === "parlay"} navigate={navigate} />)}
-        {page("optimizer", <Optimizer active={route.page === "optimizer"} navigate={navigate} />)}
+        {page("parlay", <React.Suspense fallback={null}><ParlayBuilder active={route.page === "parlay"} navigate={navigate} /></React.Suspense>)}
+        {page("optimizer", <React.Suspense fallback={null}><Optimizer active={route.page === "optimizer"} navigate={navigate} /></React.Suspense>)}
       </div>
       <Toasts /><DialogHost />
     </div>

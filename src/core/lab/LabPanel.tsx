@@ -4,7 +4,7 @@
    price leaves room. Prices are typed in, come from the Board's pull, or from an on-demand pull of DraftKings'
    alternate lines for this stat in this game (core/lab/prices.ts; about 1 credit, only when you press it). */
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Download, Plus, RotateCcw, SlidersHorizontal, Sparkles, UserRound, X } from "lucide-react";
+import { Check, ChevronDown, Download, Plus, RotateCcw, SlidersHorizontal, Sparkles, UserRound, X } from "lucide-react";
 import { Badge, Btn, Field, GameTag, Pop, Seg, Select, Switch, Team, TextIn, cx, fOdds, fPct, fSigned, fTime, readLS, tone, writeLS } from "../../ui/kit";
 import { OPP_TIERS } from "./dvp";
 import { goalieText, goalieTone } from "./goalie";
@@ -12,6 +12,7 @@ import { md, stintAverages } from "./context";
 import type { Absence, Exit } from "./context";
 import { hasPlayerContext, usePlayerContext } from "./playerContext";
 import { BoxScoreModal, GameHover, hasBoxScore } from "./gameCard";
+import { LS_TARGET, readTarget } from "./target";
 import type { PlayerContext } from "./playerContext";
 import type { OppGoalie } from "./goalie";
 import { DEFAULT_FILTER, clears, describeFilter, fairAmerican, filterGames, labGames, ladder, ladderLines, lineAtTarget, priceCheck } from "./engine";
@@ -19,8 +20,8 @@ import type { LabFilter, Side } from "./engine";
 import { altLines, getAlt, labEntry, linePrice, prunePrices, setTyped, typedKey, usePrices } from "./prices";
 import type { LinePrice } from "./prices";
 
-const LS_FILTER = "ef_lab_filter_v1", LS_TARGET = "ef_lab_target_v1";
-export const readTarget = (): number => { const t = Number(readLS(LS_TARGET, 0.8)); return t > 0 && t < 1 ? t : 0.8; };
+const LS_FILTER = "ef_lab_filter_v1";
+export { readTarget } from "./target";
 const median = (xs: number[]) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const f1 = (x: number | null) => (x == null || isNaN(x) ? "–" : Number(x).toFixed(1));
 const lineStr = (l: number) => String(Number(l.toFixed(1)));
@@ -53,6 +54,7 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
   // opened from the screener: the rule's sample; otherwise the filters used last time
   const [f, setF] = useState<LabFilter>(() => ({ ...DEFAULT_FILTER, ...(init.filter || readLS(LS_FILTER, {})), opp: null, team: null }));
   const [vsOpp, setVsOpp] = useState(false);
+  const [headOpen, setHeadOpen] = useState(false);   // phone: the folded header details
   const [target, setTargetState] = useState(readTarget);
   const priceVer = usePrices();
   useEffect(() => { prunePrices(date); }, [date]);
@@ -137,6 +139,14 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
   function optimize(l: number) { const x = entryFor(l); if (x && onOptimize) onOptimize(x.e, x.real); }
   const keyFor = (l: number) => { const p = priceFor(l); return p.fromBoard ? p.fromBoard.id : `${subject.gamePk}-${subject.pid}-${market}-${lineStr(l)}-${side}-lab`; };
 
+  const headSummary = [
+    def && def.text ? "Matchup" : null,
+    hasPlayerContext(sportId) && pc.moves.some((m) => m.season !== "prior") ? "New team" : null,
+    hasPlayerContext(sportId) && pc.absences.length ? `Missed ${pc.absences.length}` : null,
+    hasPlayerContext(sportId) && pc.exits.length ? "Left early" : null,
+    subject.goalie ? "Goalie" : null,
+    subject.listNote ? "Note" : null,
+  ].filter(Boolean) as string[];
   return (
     <>
       <div className="drawer-scrim" onPointerDown={onClose} />
@@ -145,10 +155,14 @@ export function LabPanel({ sportId, date, lab, yesNo, subject, init, entries, tr
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="row" style={{ gap: 8 }}><span className="h2 trunc">{subject.name}</span><GameTag sport={sportId} game={subject.game} /></div>
             <div className="note">{subject.isHome ? "Home" : "Away"}{subject.opp ? ` vs ${subject.opp}` : ""}. {games.length} games loaded{priorMissing ? " (this season)" : " (this season and last)"}.</div>
-            {def && def.text ? <div className={cx("lab-matchup", def.cell && def.cell.tier ? `opp-${def.cell.tier}` : "")}>Matchup: {def.text}.</div> : null}
-            {subject.listNote ? <div className="lab-matchup mid">{subject.listNote}</div> : null}
-            {hasPlayerContext(sportId) ? <LabContext pc={pc} games={games} market={market} sportId={sportId} yn={yn} /> : null}
-            {subject.goalie ? <div className={cx("lab-matchup", goalieTone(subject.goalie))} title="The model already prices tonight's listed starter; this line just shows who it is. Defense ranks and past-game filters use the whole team, every goalie.">Goalie: {goalieText(subject.goalie)}.</div> : null}
+            {/* on a phone the matchup, team moves and missed games fold behind one line so the chart is in view (2026-12-26) */}
+            {headSummary.length ? <button type="button" className="linkbtn lab-head-toggle" aria-expanded={headOpen} onClick={() => setHeadOpen((o) => !o)}>{headOpen ? "Hide details" : headSummary.join(" · ")} <ChevronDown size={13} style={{ transform: headOpen ? "rotate(180deg)" : undefined, verticalAlign: -2 }} /></button> : null}
+            <div className={cx("lab-head-more", !headOpen && "closed")}>
+              {def && def.text ? <div className={cx("lab-matchup", def.cell && def.cell.tier ? `opp-${def.cell.tier}` : "")}>Matchup: {def.text}.</div> : null}
+              {subject.listNote ? <div className="lab-matchup mid">{subject.listNote}</div> : null}
+              {hasPlayerContext(sportId) ? <LabContext pc={pc} games={games} market={market} sportId={sportId} yn={yn} /> : null}
+              {subject.goalie ? <div className={cx("lab-matchup", goalieTone(subject.goalie))} title="The model already prices tonight's listed starter; this line just shows who it is. Defense ranks and past-game filters use the whole team, every goalie.">Goalie: {goalieText(subject.goalie)}.</div> : null}
+            </div>
           </div>
           {onProfile ? <Btn sm kind="ghost" onClick={onProfile} title="Open his player page"><UserRound /><span className="hide-s">Player page</span></Btn> : null}
           <Btn sm icon kind="ghost" aria-label="Close" onClick={onClose}><X /></Btn>
@@ -259,6 +273,10 @@ function LabChart({ games, line, side, lines, onLine, absences = [], exits = [],
   // 12/26: hover a bar for the game (photo, result, stat line); click a bar for the box score; drag (or click off
   // the bars) to move the line
   const [hover, setHover] = useState<number | null>(null), [box, setBox] = useState<any>(null);
+  // a phone has no hover: a tap pins that game's card (with a Box score button) instead of opening the box score
+  const [pinned, setPinned] = useState<number | null>(null);
+  const touchUi = typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(hover: none)").matches;
+  useEffect(() => { setPinned(null); }, [games, market]);
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   // "Show minutes" (12/26): a thin line of each game's minutes (NHL: ice time) on its own scale at the right, off by default
   const [showMin, setShowMin] = useState<boolean>(() => !!readLS("ef_lab_showmin_v1", false));
@@ -304,7 +322,15 @@ function LabChart({ games, line, side, lines, onLine, absences = [], exits = [],
         }}
         onPointerUp={(e) => {
           const pr = press.current; drag.current = false; press.current = null;
-          if (pr && !pr.moved) { const p = pos(e), i = p ? onBar(p) : null; if (i != null && canBox) { setBox(gs[i]); return; } pick(e); }
+          if (!pr || pr.moved) return;
+          const p = pos(e);
+          if (e.pointerType === "touch") {
+            // a bar, or a missed game's slot near the bottom of the chart
+            const slot = p ? slotAt(p.x) : null, i = p ? (onBar(p) ?? (slot != null && gs[slot] && gs[slot].out && p.y > y(0) - 40 ? slot : null)) : null;
+            if (i != null) { if (pinned === i && canBox && !gs[i].out && gs[i].eventId) setBox(gs[i]); else setPinned(i); return; }
+            setPinned(null); pick(e); return;
+          }
+          const i = p ? onBar(p) : null; if (i != null && canBox) { setBox(gs[i]); return; } pick(e);
         }}
         onPointerLeave={() => { if (!drag.current) setHover(null); }} style={{ cursor: hover != null && gs[hover] && !gs[hover].out && canBox ? "pointer" : undefined }}>
         {ticks.map((t) => <g key={t}><line x1={padL} x2={W} y1={y(t)} y2={y(t)} stroke="var(--grid)" /><text x={padL - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--ink-3)">{t}</text></g>)}
@@ -338,16 +364,17 @@ function LabChart({ games, line, side, lines, onLine, absences = [], exits = [],
         </g> : null}
         {line != null ? <g><line x1={padL} x2={W} y1={y(line)} y2={y(line)} stroke="var(--accent)" strokeWidth={2} strokeDasharray="6 4" /><rect x={W - 58} y={y(line) - 18} width={56} height={16} rx={3} fill="var(--accent)" /><text x={W - 30} y={y(line) - 6} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--accent-ink)">{lineStr(line)}</text></g> : null}
       </svg>
-      {hover != null && gs[hover] ? (() => {
-        const g = gs[hover], cx0 = ((padL + (hover + 0.5) * bw) / W) * 100, right = cx0 > 58;
+      {(pinned ?? hover) != null && gs[(pinned ?? hover)!] ? (() => {
+        const at = (pinned ?? hover)!, g = gs[at], cx0 = ((padL + (at + 0.5) * bw) / W) * 100, right = cx0 > 58;
         const v = g.value as number, hit = g.out || line == null ? null : clears(v, line, side);
         return <GameHover sportId={sportId} g={g} name={name} pid={pid} market={market} yn={yn} valueText={yn ? (v > 0 ? "Yes" : "No") : String(v)} hit={hit}
           exit={!g.out && g.eventId ? exitOf.get(g.eventId) || null : null} clickable={canBox && !g.out && !!g.eventId}
-          style={right ? { right: `${100 - cx0 + 2}%` } : { left: `${cx0 + 2}%` }} />;
+          style={right ? { right: `${100 - cx0 + 2}%` } : { left: `${cx0 + 2}%` }}
+          onBox={pinned != null && canBox && !g.out && g.eventId ? () => setBox(g) : undefined} onClose={pinned != null ? () => setPinned(null) : undefined} />;
       })() : null}
       {box ? <BoxScoreModal sportId={sportId} market={market} eventId={String(box.eventId)} pid={pid} title={`${md(box.date)} ${box.home === false ? "@" : "vs"} ${box.opp || ""}`} onClose={() => setBox(null)} /> : null}
       {minsOk ? <div className="row" style={{ justifyContent: "flex-end", marginTop: 4 }}><Switch on={showMin} onChange={(v) => { setShowMin(v); writeLS("ef_lab_showmin_v1", v); }} title={sportId === "nhl" ? "A line of his ice time each game, on the scale at the right" : "A line of his minutes each game, on the scale at the right"}>{sportId === "nhl" ? "Show ice time" : "Show minutes"}</Switch></div> : null}
-      <div className="note">Oldest on the left. Green cleared the {side === "under" ? "under" : "line"}, red didn't.{gaps.length ? " OUT marks a game he missed." : ""}{gs.some((g) => !g.out && g.eventId && exitOf.has(g.eventId)) ? " An amber dot means he left that game early." : ""}{gs.some((g) => !g.out && g.team) && new Set(gs.filter((g) => !g.out && g.team).map((g) => g.team)).size > 1 ? " The dashed line is a change of team." : ""}{gapsOff ? " Missed games show only without venue, opponent or other filters." : ""} Hover a bar for that game{canBox ? ", click it for the box score" : ""}. Drag on the chart or click a row to move the line.</div>
+      <div className="note">Oldest on the left. Green cleared the {side === "under" ? "under" : "line"}, red didn't.{gaps.length ? " OUT marks a game he missed." : ""}{gs.some((g) => !g.out && g.eventId && exitOf.has(g.eventId)) ? " An amber dot means he left that game early." : ""}{gs.some((g) => !g.out && g.team) && new Set(gs.filter((g) => !g.out && g.team).map((g) => g.team)).size > 1 ? " The dashed line is a change of team." : ""}{gapsOff ? " Missed games show only without venue, opponent or other filters." : ""} {touchUi ? `Tap a bar for that game${canBox ? " (tap again for the box score)" : ""}. Drag on the chart or tap a row to move the line.` : `Hover a bar for that game${canBox ? ", click it for the box score" : ""}. Drag on the chart or click a row to move the line.`}</div>
     </div>
   );
 }

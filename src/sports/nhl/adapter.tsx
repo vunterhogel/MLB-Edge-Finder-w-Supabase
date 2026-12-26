@@ -4,7 +4,7 @@ import { buildGameLineEntries, buildTrendCard, espnSeasonFor, fetchEventOdds, fe
 import { CALIB_KEEP, HOME_ICE, MODEL_VERSION, SHADOW_KEEP, SHADOW_LABEL, evalBet, fractionRemaining, gameProbs, gameLambdas, goalieFactor, goalieRates, projectProp, skaterRates, teamRates } from "./engine";
 import { LG } from "./config";
 import { loadNhlMatchupData, nhlMatchupInputs } from "./matchups";
-import { gradeBet, pct } from "../../core/math";
+import { gradeBet } from "../../core/math";
 import { normName } from "../../core/odds";
 import { createStorage } from "../../core/storage";
 import { marginOf } from "../../core/lab/engine";

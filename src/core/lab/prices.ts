@@ -7,6 +7,7 @@
    shows up in both. */
 import { useSyncExternalStore } from "react";
 import { normName, oddsProxyFetch, sideOf } from "../odds";
+import { fetchServerPull, latestSharedPull } from "../autopull";
 import { parseOdds } from "./engine";
 import type { Side } from "./engine";
 
@@ -93,13 +94,21 @@ export function parseAlt(data: any, market: string, at: string, date: string): A
   return out;
 }
 
-/** pull one alt market for one game (costs credits: about 1 when DraftKings posts it). Returns the pull and credits left. */
+export const ALT_SHARED_FRESH_MIN = 30;   // a ladder pulled this recently on any device (or by any access code) is reused
+/** pull one alt market for one game (costs credits: about 1 when DraftKings posts it). Returns the pull and credits left.
+    2026-12-26: a ladder of the same game and market pulled in the last ALT_SHARED_FRESH_MIN minutes, on any device or
+    by any access code, is reused instead (shared: true, no credits). */
 export async function fetchAlt(sportKey: string, eventId: string, market: string, date: string) {
+  const shared = await latestSharedPull(eventId, `alt:${market}`, new Date(Date.now() - ALT_SHARED_FRESH_MIN * 60000).toISOString());
+  if (shared) {
+    try { return { pull: parseAlt(await fetchServerPull(shared.id), market, shared.capturedAt, date), remaining: null, shared: true }; }
+    catch { /* fall through to a real pull */ }
+  }
   const r = await oddsProxyFetch(`/sports/${sportKey}/events/${eventId}/odds`, `regions=us&markets=${market}&oddsFormat=american&bookmakers=${DK}`);
   const remaining = r.headers.get("x-requests-remaining");
   if (!r.ok) throw new Error(`odds ${r.status}`);
   const data = await r.json();
-  return { pull: parseAlt(data, market, new Date().toISOString(), date), remaining: remaining != null ? Number(remaining) : null };
+  return { pull: parseAlt(data, market, new Date().toISOString(), date), remaining: remaining != null ? Number(remaining) : null, shared: false };
 }
 
 /* ---- one line's price ---- */

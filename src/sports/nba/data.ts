@@ -3,7 +3,7 @@
 import { espnSite, fetchGamelog, fetchSummary, jget, num, numOrNull } from "../../core/espn";
 import { normName, oddsProxyFetch, sideOf } from "../../core/odds";
 import { evPerUnit, impliedProb, probToAmerican } from "../../core/math";
-import { ALL_PLAYER_PROPS, GAME_MARKETS, MARKET_TO_TYPE, ODDS_SPORT, TEAMS, TYPE_TO_MARKET, isYesNoType } from "./config";
+import { ALL_PLAYER_PROPS, GAME_MARKETS, MARKET_TO_TYPE, TEAMS, TYPE_TO_MARKET } from "./config";
 import { calibrateToMarket, jointGameProbs, marginProb } from "./engine";
 
 const SPORT_PATH = "basketball/nba";

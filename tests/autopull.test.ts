@@ -54,6 +54,19 @@ test("the monthly cap stops everything; close pulls outrank open pulls in today'
   assert.equal(p.skipped.find((s) => s.eventId === "a")!.why, "today's share is kept for the close pulls");
 });
 
+test("near the floor: open pulls get only an even share of what's left, and no pull crosses the floor", () => {
+  // Dec 10: 22 days left. 1,100 credits -> 100 above the floor -> about 4.5 a day: no room for a 12-credit open pull
+  const p = planTick(base({ events: [ev("o", 180), ev("c", 30)], accountRemaining: 1100 }));
+  assert.deepEqual(p.pulls.map((x) => x.kind), ["close"]);
+  assert.match(p.skipped.find((x) => x.kind === "open")!.why, /today's share/);
+  // 1,010 credits: even the close pull would cross the floor
+  const q = planTick(base({ events: [ev("c", 30)], accountRemaining: 1010 }));
+  assert.equal(q.pulls.length, 0);
+  assert.match(q.skipped[0]!.why, /below 1000/);
+  // plenty left: unchanged
+  assert.equal(planTick(base({ events: [ev("o", 180), ev("c", 30)] })).pulls.length, 2);
+});
+
 test("the account floor protects the shared Odds API plan", () => {
   const p = planTick(base({ events: [ev("b", 30)], accountRemaining: 900 }));
   assert.equal(p.pulls.length, 0);

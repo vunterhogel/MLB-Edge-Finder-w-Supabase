@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazyPage } from "../ui/lazy";
 import { BookmarkPlus, Bug, Check, ChevronDown, ChevronLeft, ChevronRight, Download, ListFilter, MoreHorizontal, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { probToAmerican, suggestedUnits } from "./math";
 import { applyConsensus, consensusBooks } from "./consensus";
@@ -9,7 +10,9 @@ import { makeDeltaSignal } from "./signals";
 import { Chip, GameDetail } from "./slate";
 import { PlayerAnalysis, PlayerAnalysisIntro } from "./analysis";
 import { ModelPage } from "./model";
-import { LabPanel, readTarget } from "./lab/LabPanel";
+import { readTarget } from "./lab/target";
+// the Trend Lab panel loads the first time a player is opened (2026-12-26: a smaller first download)
+const LabPanel = lazyPage(() => import("./lab/LabPanel").then((m) => ({ default: m.LabPanel })));
 import { DvpView, seasonTable } from "./lab/DvpView";
 import { ScreenerView } from "./lab/ScreenerView";
 import { ruleFilter } from "./lab/screener";
@@ -39,6 +42,7 @@ const BUILT_IN_PRESETS = [
   { id: "aligned", name: "+EV, projection agrees", f: { evOnly: true, aligned: true }, noSignals: true },
 ];
 const LS_PRESETS = "ef_board_presets_v1", LS_VIEW = "ef_board_view_v1";
+const SHARED_FRESH_MIN = 10;   // a shared manual pull this recent stands in for a new one
 const CHIP = {
   cls: (v) => (v === "lines" ? "Game lines" : "Player props"), minEV: (v) => `EV at least ${v}%`, minEdge: (v) => `Edge at least ${v}%`, minModel: (v) => `Model at least ${v}%`,
   minOdds: (v) => `No shorter than ${fOdds(Number(v))}`, maxOdds: (v) => `No longer than ${fOdds(Number(v))}`, minDelta: (v) => `Projection gap at least ${v}`, maxDelta: (v) => `Projection gap at most ${v}`,
@@ -116,6 +120,8 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   const [boardView, setBoardViewRaw] = useState(() => readLS(LS_VIEW, "flat"));
   const [shown, setShown] = useState(80);
   const [presets, setPresets] = useState(() => readLS(LS_PRESETS, []));
+  const [filterSheet, setFilterSheet] = useState(false);   // the phone's Board filter sheet
+  useEffect(() => { if (!filterSheet) return; const k = (e) => { if (e.key === "Escape") setFilterSheet(false); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [filterSheet]);
   const [presetName, setPresetName] = useState("");
   const setF = (patch) => { setShown(80); setFRaw((p) => { const n = { ...p, ...patch }; const { q: _q, game: _game, ...keep } = n; writeLS(`ef_board_filters_v1_${sport.id}`, keep); return n; }); };
   const setBoardView = (v) => { setBoardViewRaw(v); writeLS(LS_VIEW, v); };
@@ -351,18 +357,45 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       // the call also returns the consensus books: the board's own parsing only ever sees the books it asked for
       // (MLB / NFL parsers fall back to the first book returned when one is missing), and each consensus book
       // is parsed on its own, so no price is ever read under another book's name
-      const n = priceOdds(g, d, res.data, booksNeeded, validOverrides, consBooks, { pricedAt: new Date().toISOString(), recordOnly: false });
+      ownPullRef.current[g.pk] = new Date().toISOString();
+      const n = priceOdds(g, d, res.data, booksNeeded, validOverrides, consBooks, { pricedAt: ownPullRef.current[g.pk], recordOnly: false });
       if (!n) return `Odds came back for ${g.away} at ${g.home} but no players matched. Try closer to lineup lock, or another book.`;
       return null;
     } catch (e) {
       return `The odds pull failed (${e.message}). Check the key, the credits, or the connection.`;
     } finally { setOddsLoading(null); }
   }
-  async function getOdds(g) { setErr(""); const problem = await pullOne(g); if (problem) setErr(problem); }
+  // priced from a shared manual pull (another device or access code) in the last SHARED_FRESH_MIN minutes, and not
+  // pulled here since: a new pull would buy the same prices
+  const sharedFresh = (g) => {
+    const at = sharedAtRef.current[g.pk], own = ownPullRef.current[g.pk];
+    return !!at && Date.now() - Date.parse(at) < SHARED_FRESH_MIN * 60000 && !(own && Date.parse(own) >= Date.parse(at));
+  };
+  const minsAgo = (iso) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  async function getOdds(g) {
+    setErr("");
+    await syncServerPulls();
+    if (sharedFresh(g)) {
+      const m = minsAgo(sharedAtRef.current[g.pk]);
+      confirmDialog({
+        title: "These odds are already fresh",
+        body: `${g.away} at ${g.home} was priced ${m < 1 ? "under a minute" : `${m} minute${m === 1 ? "" : "s"}`} ago from a pull made on another device or by another access code, so no credits were used. Pull again anyway? That uses about ${(pullCost || 9).toLocaleString()} credits.`,
+        confirm: "Pull again", cancel: "Keep these",
+        onConfirm: async () => { const problem = await pullOne(g); if (problem) setErr(problem); },
+      });
+      return;
+    }
+    const problem = await pullOne(g); if (problem) setErr(problem);
+  }
   // every upcoming game that has no odds yet, one at a time
   const unpulled = games.filter((g) => !g.manual && g.status !== "FINAL" && !(board[g.pk] || []).length);
-  async function pullAll(list) {
-    setErr(""); setPullingAll({ done: 0, total: list.length });
+  async function pullAll(list0) {
+    setErr("");
+    // games just priced from a shared pull are skipped: no credits for the same prices twice
+    await syncServerPulls();
+    const list = list0.filter((g) => !sharedFresh(g)), saved = list0.length - list.length;
+    if (!list.length) { toast(`${saved === 1 ? "That game was" : `All ${saved} games were`} priced in the last ${SHARED_FRESH_MIN} minutes from a shared pull. No credits used.`); return; }
+    setPullingAll({ done: 0, total: list.length });
     const problems = [];
     for (let i = 0; i < list.length; i++) {
       const problem = await pullOne(list[i]);
@@ -372,7 +405,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     }
     setPullingAll(null);
     if (problems.length) setErr(problems.length === 1 ? problems[0] : `${problems.length} of ${list.length} pulls had a problem. First: ${problems[0]}`);
-    toast(`Pulled odds for ${list.length - problems.length} of ${list.length} games.`);
+    toast(`Pulled odds for ${list.length - problems.length} of ${list.length} games.${saved ? ` ${saved} more ${saved === 1 ? "was" : "were"} already fresh from a shared pull (no credits).` : ""}`);
   }
   function askPullAll() {
     const n = unpulled.length, left = ODDS_TESTING_LIMIT - fetchesRef.current;
@@ -387,13 +420,24 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   // automatic pre-game pulls (core/autopull.ts, supabase odds-collector): about 3 hours and 30 minutes before each
   // game. They are priced here as they arrive, exactly like a manual pull, with no credits spent in the app. A pull
   // from a game that has since started only goes to the snapshot store (its pregame close), not the board.
+  // 2026-12-26: shared manual pulls come through the same way: a game pulled on another device, or by another access
+  // code, is priced here too, and a pull from the last SHARED_FRESH_MIN minutes stands in for a new one (no credits).
   const appliedRef = useRef(null);
   const syncingRef = useRef(false);
+  const sharedAtRef = useRef({});   // pk -> capturedAt of the last shared manual pull that priced the board
+  const ownPullRef = useRef({});    // pk -> when this page last pulled the game itself
   const [autoTick, setAutoTick] = useState(0);
   const [autoNote, setAutoNote] = useState(null);   // { at, games } of the last automatic pull applied
-  useEffect(() => { const t = setInterval(() => setAutoTick((x) => x + 1), 4 * 60000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState !== "hidden") setAutoTick((x) => x + 1); }, 2 * 60000);
+    // a phone brings the app back from the background: look for new pulls right away
+    const vis = () => { if (document.visibilityState === "visible") setAutoTick((x) => x + 1); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
+  }, []);
+  // pk -> capturedAt for each game whose board this sync priced
   async function syncServerPulls() {
-    const updated = new Set();
+    const updated = new Map();
     if (syncingRef.current || date !== todayStr() || !games.length) return updated;
     syncingRef.current = true;
     try {
@@ -409,7 +453,9 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
         if (!g) continue;   // not on this slate (yet): try again next time
         // the board takes it unless a later manual pull already has newer prices; your open bets in the game take
         // it either way (the 30-minute pull is their close: free CLV)
-        const forBoard = !(latest[g.pk] && Date.parse(latest[g.pk]) >= Date.parse(p.capturedAt));
+        // (a shared manual pull logged within 90 seconds after this page's own pull is almost always that same pull)
+        const slack = p.kind === "manual" && ownPullRef.current[g.pk] ? 90000 : 0;
+        const forBoard = !(latest[g.pk] && Date.parse(latest[g.pk]) + slack >= Date.parse(p.capturedAt));
         const bets = betsForPull(g, p);
         if (!forBoard && !bets.length) { done.add(p.id); continue; }
         const started = Date.parse(g.gameTimeIso || p.commence || "") <= Date.now();
@@ -418,7 +464,10 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
           const d = await loadDetail(g);
           if (!d) continue;
           priceOdds(g, d, data, booksNeeded, validOverrides, consBooks, { pricedAt: p.capturedAt, recordOnly: started, merge: true });
-          if (!started) { latest[g.pk] = p.capturedAt; updated.add(String(g.pk)); last = p.capturedAt; }
+          if (!started) {
+            latest[g.pk] = p.capturedAt; updated.set(String(g.pk), p.capturedAt); last = p.capturedAt;
+            if (p.kind === "manual") sharedAtRef.current[g.pk] = p.capturedAt;
+          }
         }
         applyBetLines(g, data, p, bets);
         done.add(p.id);
@@ -461,11 +510,11 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       // the automatic pull covers only core stat lines: a pick in another market (a combo, say) still needs a manual pull
       const covers = (pk) => { const need = (req.types && req.types[String(pk)]) || [], got = autoTypesRef.current[pk]; return !got || need.every((t) => got.has(t)); };
       const list = games.filter((g) => req.pks.includes(String(g.pk)) && !g.manual && g.status !== "FINAL" && !((fresh.has(String(g.pk)) || recent(g.pk)) && covers(g.pk)));
-      if (!list.length) { toast(fresh.size ? `Updated ${fresh.size} game${fresh.size === 1 ? "" : "s"} from the automatic pre-game pull. No credits used.` : "Those games were priced in the last 30 minutes."); return; }
+      if (!list.length) { toast(fresh.size ? `Updated ${fresh.size} game${fresh.size === 1 ? "" : "s"} from a shared or automatic pull. No credits used.` : "Those games were priced in the last 30 minutes."); return; }
       const each = pullCost || 9;
       confirmDialog({
         title: `Re-pull odds for ${list.length} game${list.length === 1 ? "" : "s"} on your optimizer card?`,
-        body: `${fresh.size ? `${fresh.size} game${fresh.size === 1 ? " was" : "s were"} updated from the automatic pull for free. ` : ""}This refreshes the prices of every play in ${list.length === 1 ? "that game" : "those games"} and uses about ${(list.length * each).toLocaleString()} odds credits.${credits != null ? ` You have ${credits.toLocaleString()} left.` : ""} The Picks optimizer picks up the new prices automatically.`,
+        body: `${fresh.size ? `${fresh.size} game${fresh.size === 1 ? " was" : "s were"} updated from a shared or automatic pull for free. ` : ""}This refreshes the prices of every play in ${list.length === 1 ? "that game" : "those games"} and uses about ${(list.length * each).toLocaleString()} odds credits.${credits != null ? ` You have ${credits.toLocaleString()} left.` : ""} The Picks optimizer picks up the new prices automatically.`,
         confirm: "Pull odds", onConfirm: () => pullAll(list),
       });
     })();
@@ -804,8 +853,8 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
       if (!ev) { toast(`No odds event matched ${g.away} at ${g.home}.`); return; }
       const before = creditsRef.current;
       const res = await fetchAlt(sport.api.oddsSport(), ev.id, key, date);
-      fetchesRef.current += 1;
-      let cost = "";
+      if (!res.shared) fetchesRef.current += 1;
+      let cost = res.shared ? ` Reused a pull from ${minsAgo(res.pull.at)} min ago (no credits).` : "";
       if (res.remaining != null) { setCredits(res.remaining); if (before != null) cost = ` Used ${Math.max(0, before - res.remaining)} credit${before - res.remaining === 1 ? "" : "s"}.`; creditsRef.current = res.remaining; }
       saveAlt(sport.id, date, String(g.pk), market, res.pull);
       const n = Object.keys(res.pull.players).length;
@@ -878,6 +927,22 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   const liveCount = games.filter((g) => g.status === "LIVE").length;
   const pulledCount = games.filter((g) => (board[g.pk] || []).length).length;
   const moreCount = chipKeys.length;
+  const sortOptions = [["ev:-1", "EV, high to low"], ["edge:-1", "Edge, high to low"], ["modelP:-1", "Model, high to low"], ["delta:-1", "Projection gap, high to low"], ["delta:1", "Projection gap, low to high"], ["odds:-1", "Longest odds first"], ["odds:1", "Shortest odds first"], ["name:1", "Player, A to Z"]].concat([[`${boardSort.k}:${boardSort.d}`, "Sorted by a column"]].filter(([v]) => !["ev:-1", "edge:-1", "modelP:-1", "delta:-1", "delta:1", "odds:-1", "odds:1", "name:1"].includes(v)));
+  const onSort = (v) => { const [k, d] = v.split(":"); setBoardSort({ k, d: Number(d) }); };
+  const askTrackAll = (always = false) => ((always || untrackedCount > 25) ? confirmDialog({ title: `Track ${untrackedCount} plays?`, body: "Every play in the current view that you are not already tracking is added to My bets at 1 unit.", confirm: "Track all", onConfirm: trackAllFiltered }) : trackAllFiltered());
+  // the Board's extra filters: in the Filters popover on a computer, in the filter sheet on a phone
+  const advancedFields = (<>
+    <Field label="Minimum EV %"><TextIn value={f.minEV} onChange={(minEV) => setF({ minEV })} /></Field>
+    <Field label="Minimum edge %"><TextIn value={f.minEdge} onChange={(minEdge) => setF({ minEdge })} /></Field>
+    <Field label="Minimum model %"><TextIn value={f.minModel} onChange={(minModel) => setF({ minModel })} placeholder="e.g. 65" /></Field>
+    <Field label="Projection gap, at least" title="Projection minus the line"><TextIn value={f.minDelta} onChange={(minDelta) => setF({ minDelta })} placeholder="e.g. 0.5" /></Field>
+    <Field label="Projection gap, at most" title="Projection minus the line"><TextIn value={f.maxDelta} onChange={(maxDelta) => setF({ maxDelta })} placeholder="e.g. 2.0" /></Field>
+    <Field label="Odds no shorter than"><TextIn value={f.minOdds} onChange={(minOdds) => setF({ minOdds })} placeholder="e.g. -300" /></Field>
+    <Field label="Odds no longer than"><TextIn value={f.maxOdds} onChange={(maxOdds) => setF({ maxOdds })} placeholder="e.g. +300" /></Field>
+    {hasSignals ? <Field label="Projection signal"><Select sm label="Projection signal" value={f.signal} onChange={(signal) => setF({ signal })} options={[["all", "Any"], ["moderate", "Moderate +"], ["strong", "Strong"]]} /></Field> : null}
+    <Field label="Type"><Select sm label="Type" value={f.cls} onChange={(cls) => setF({ cls })} options={[["all", "All"], ["props", "Props"], ["lines", "Lines"]]} /></Field>
+    <Switch on={f.aligned} onChange={(aligned) => setF({ aligned })} title="Only plays where the projection sits on the bet's side of the line">Projection agrees with the side</Switch>
+  </>);
   const gamesReady = games.filter((g) => detail[g.pk] && detail[g.pk].ready).length;
   const trendMore = (trendMinHit !== "" ? 1 : 0) + (trendSourceFilter !== "all" ? 1 : 0);
   let budget = shown;
@@ -998,26 +1063,19 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
         <div className="screen">
           <div className="bar">
             <SearchField value={f.q} onChange={(q) => setF({ q })} placeholder="Search player or team" />
-            <Select label="Market" value={f.cat} onChange={(cat) => setF({ cat })} options={[["all", "All markets"], ...CATEGORY_ORDER.map((c) => [c, c])]} />
-            <Select label="Game" value={f.game} onChange={(game) => setF({ game })} options={[["all", "All games"], ...boardGames.map((x) => [x.pk, x.label.replace("@", " at ")])]} />
+            {/* on a phone everything but the search moves into one filter sheet (2026-12-26) */}
+            <span className="show-s"><Btn on={activeKeys.filter((k) => k !== "q").length > 0} onClick={() => setFilterSheet(true)}><ListFilter />Filters{activeKeys.filter((k) => k !== "q").length ? ` (${activeKeys.filter((k) => k !== "q").length})` : ""}</Btn></span>
+            <span className="hide-s"><Select label="Market" value={f.cat} onChange={(cat) => setF({ cat })} options={[["all", "All markets"], ...CATEGORY_ORDER.map((c) => [c, c])]} /></span>
+            <span className="hide-s"><Select label="Game" value={f.game} onChange={(game) => setF({ game })} options={[["all", "All games"], ...boardGames.map((x) => [x.pk, x.label.replace("@", " at ")])]} /></span>
             <span className="hide-s"><Seg label="Side" value={f.side} onChange={(side) => setF({ side })} options={[["all", "Both"], ["over", "Over"], ["under", "Under"]]} /></span>
-            <Pop width={320} button={(o, t) => <Btn on={o || moreCount > 0} onClick={t}><ListFilter />Filters{moreCount ? ` (${moreCount})` : ""}</Btn>}>
-              <Field label="Minimum EV %"><TextIn value={f.minEV} onChange={(minEV) => setF({ minEV })} /></Field>
-              <Field label="Minimum edge %"><TextIn value={f.minEdge} onChange={(minEdge) => setF({ minEdge })} /></Field>
-              <Field label="Minimum model %"><TextIn value={f.minModel} onChange={(minModel) => setF({ minModel })} placeholder="e.g. 65" /></Field>
-              <Field label="Projection gap, at least" title="Projection minus the line"><TextIn value={f.minDelta} onChange={(minDelta) => setF({ minDelta })} placeholder="e.g. 0.5" /></Field>
-              <Field label="Projection gap, at most" title="Projection minus the line"><TextIn value={f.maxDelta} onChange={(maxDelta) => setF({ maxDelta })} placeholder="e.g. 2.0" /></Field>
-              <Field label="Odds no shorter than"><TextIn value={f.minOdds} onChange={(minOdds) => setF({ minOdds })} placeholder="e.g. -300" /></Field>
-              <Field label="Odds no longer than"><TextIn value={f.maxOdds} onChange={(maxOdds) => setF({ maxOdds })} placeholder="e.g. +300" /></Field>
-              {hasSignals ? <Field label="Projection signal"><Select sm label="Projection signal" value={f.signal} onChange={(signal) => setF({ signal })} options={[["all", "Any"], ["moderate", "Moderate +"], ["strong", "Strong"]]} /></Field> : null}
-              <Field label="Type"><Select sm label="Type" value={f.cls} onChange={(cls) => setF({ cls })} options={[["all", "All"], ["props", "Props"], ["lines", "Lines"]]} /></Field>
-              <Switch on={f.aligned} onChange={(aligned) => setF({ aligned })} title="Only plays where the projection sits on the bet's side of the line">Projection agrees with the side</Switch>
-            </Pop>
+            <span className="hide-s"><Pop width={320} button={(o, t) => <Btn on={o || moreCount > 0} onClick={t}><ListFilter />Filters{moreCount ? ` (${moreCount})` : ""}</Btn>}>
+              {advancedFields}
+            </Pop></span>
             {/* on a phone the sortable columns are hidden, so sorting moves here */}
-            <span className="show-s"><Select label="Sort" value={`${boardSort.k}:${boardSort.d}`} onChange={(v) => { const [k, d] = v.split(":"); setBoardSort({ k, d: Number(d) }); }} options={[["ev:-1", "EV, high to low"], ["edge:-1", "Edge, high to low"], ["modelP:-1", "Model, high to low"], ["delta:-1", "Projection gap, high to low"], ["delta:1", "Projection gap, low to high"], ["odds:-1", "Longest odds first"], ["odds:1", "Shortest odds first"], ["name:1", "Player, A to Z"]].concat([[`${boardSort.k}:${boardSort.d}`, "Sorted by a column"]].filter(([v]) => !["ev:-1", "edge:-1", "modelP:-1", "delta:-1", "delta:1", "odds:-1", "odds:1", "name:1"].includes(v)))} /></span>
-            <span className="grow" />
-            {Object.keys(coverage).length > 0 ? <Btn icon on={showCoverage} onClick={toggleShowCoverage} aria-label="Odds feed diagnostics" title="Odds feed diagnostics for each pulled game"><Bug /></Btn> : null}
-            <Pop right width={300} button={(o, t) => <Btn on={o} onClick={t} className="presetbtn" title={currentPreset ? `Preset: ${currentPreset.name}` : "Presets"}><BookmarkPlus /><span className="trunc grow" style={{ textAlign: "left" }}>{currentPreset ? currentPreset.name : "Custom filters"}</span><ChevronDown /></Btn>}>
+            <span className="show-s" />
+            <span className="grow hide-s" />
+            {Object.keys(coverage).length > 0 ? <span className="hide-s"><Btn icon on={showCoverage} onClick={toggleShowCoverage} aria-label="Odds feed diagnostics" title="Odds feed diagnostics for each pulled game"><Bug /></Btn></span> : null}
+            <span className="hide-s"><Pop right width={300} button={(o, t) => <Btn on={o} onClick={t} className="presetbtn" title={currentPreset ? `Preset: ${currentPreset.name}` : "Presets"}><BookmarkPlus /><span className="trunc grow" style={{ textAlign: "left" }}>{currentPreset ? currentPreset.name : "Custom filters"}</span><ChevronDown /></Btn>}>
               {(close) => (<>
                 <div style={{ display: "grid", gap: 2 }}>
                   {allPresets.map((p) => (
@@ -1032,19 +1090,39 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
                   <Btn sm kind="primary" disabled={!presetName.trim()} onClick={() => { savePreset(); close(); }}>Save</Btn>
                 </div>
               </>)}
-            </Pop>
-            <Btn kind="primary" style={{ minWidth: 132 }} disabled={!untrackedCount} title="Track every play in the current view" onClick={() => (untrackedCount > 25 ? confirmDialog({ title: `Track ${untrackedCount} plays?`, body: "Every play in the current view that you are not already tracking is added to My bets at 1 unit.", confirm: "Track all", onConfirm: trackAllFiltered }) : trackAllFiltered())}>Track all ({untrackedCount})</Btn>
+            </Pop></span>
+            <span className="hide-s"><Btn kind="primary" style={{ minWidth: 132 }} disabled={!untrackedCount} title="Track every play in the current view" onClick={() => askTrackAll()}>Track all ({untrackedCount})</Btn></span>
           </div>
           <div className="bar tight">
-            <Switch on={f.evOnly} onChange={(evOnly) => setF({ evOnly })}>+EV only</Switch>
-            <Switch on={f.best} onChange={(best) => setF({ best })} title="Of the two sides of a market, show the one with the higher expected return">Best side only</Switch>
-            {chipKeys.length ? <span className="sep" /> : null}
+            <span className="hide-s"><Switch on={f.evOnly} onChange={(evOnly) => setF({ evOnly })}>+EV only</Switch></span>
+            <span className="hide-s"><Switch on={f.best} onChange={(best) => setF({ best })} title="Of the two sides of a market, show the one with the higher expected return">Best side only</Switch></span>
+            {chipKeys.length ? <span className="sep hide-s" /> : null}
             {chipKeys.map((k) => <span className="chip" key={k}>{CHIP[k](f[k])}<button type="button" aria-label="Remove filter" onClick={() => setF({ [k]: EMPTY_F[k] })}><X /></button></span>)}
             {activeKeys.length ? <Btn sm kind="ghost" onClick={clearFilters}>Clear all</Btn> : null}
             <span className="grow" />
             <span className="note num">{boardRows.length === boardEntries.length ? `${boardRows.length.toLocaleString()} plays` : `${boardRows.length.toLocaleString()} of ${boardEntries.length.toLocaleString()} plays`}</span>
-            <Seg label="Layout" value={boardView} onChange={setBoardView} options={[["flat", "Flat"], ["grouped", "By market"]]} />
+            <span className="hide-s"><Seg label="Layout" value={boardView} onChange={setBoardView} options={[["flat", "Flat"], ["grouped", "By market"]]} /></span>
           </div>
+          {filterSheet ? (
+            <div className="sheet-wrap" onPointerDown={(e) => { if (e.target === e.currentTarget) setFilterSheet(false); }}>
+              <div className="sheet" role="dialog" aria-modal="true" aria-label="Board filters">
+                <div className="sheet-head"><b className="grow">Filters</b>{activeKeys.length ? <Btn sm kind="ghost" onClick={clearFilters}>Clear all</Btn> : null}<Btn sm icon kind="ghost" aria-label="Close" onClick={() => setFilterSheet(false)}><X /></Btn></div>
+                <div className="sheet-body">
+                  <Field label="Preset"><Select sm label="Preset" value={currentPreset ? String(currentPreset.id) : ""} onChange={(id) => { const p = allPresets.find((x) => String(x.id) === id); if (p) setF({ ...EMPTY_F, ...p.f, q: f.q, game: f.game }); }} options={[...(currentPreset ? [] : [["", "Custom filters"]]), ...allPresets.map((p) => [String(p.id), p.name])]} /></Field>
+                  <Field label="Market"><Select sm label="Market" value={f.cat} onChange={(cat) => setF({ cat })} options={[["all", "All markets"], ...CATEGORY_ORDER.map((c) => [c, c])]} /></Field>
+                  <Field label="Game"><Select sm label="Game" value={f.game} onChange={(game) => setF({ game })} options={[["all", "All games"], ...boardGames.map((x) => [x.pk, x.label.replace("@", " at ")])]} /></Field>
+                  <Field label="Side"><Seg label="Side" value={f.side} onChange={(side) => setF({ side })} options={[["all", "Both"], ["over", "Over"], ["under", "Under"]]} /></Field>
+                  <Field label="Sort"><Select sm label="Sort" value={`${boardSort.k}:${boardSort.d}`} onChange={onSort} options={sortOptions} /></Field>
+                  <Field label="Layout"><Seg label="Layout" value={boardView} onChange={setBoardView} options={[["flat", "Flat"], ["grouped", "By market"]]} /></Field>
+                  <div className="row wrap"><Switch on={f.evOnly} onChange={(evOnly) => setF({ evOnly })}>+EV only</Switch><Switch on={f.best} onChange={(best) => setF({ best })}>Best side only</Switch></div>
+                  {advancedFields}
+                  <div className="sheet-sep" />
+                  <Btn disabled={!untrackedCount} onClick={() => { setFilterSheet(false); askTrackAll(true); }}><Plus />Track all {untrackedCount.toLocaleString()} plays in this view</Btn>
+                </div>
+                <div className="sheet-foot"><Btn kind="primary" style={{ width: "100%" }} onClick={() => setFilterSheet(false)}>Show {boardRows.length.toLocaleString()} plays</Btn></div>
+              </div>
+            </div>
+          ) : null}
           <div className="scroll">
             {showCoverage && Object.keys(coverage).length > 0 ? (
               <div style={{ padding: "12px 20px", borderBottom: "1px solid var(--line)" }}>
@@ -1147,10 +1225,10 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
             {filteredTrends.length > 400 ? <div className="note" style={{ padding: 14, textAlign: "center" }}>Showing the first 400 of {filteredTrends.length.toLocaleString()}. Narrow the filters to see the rest.</div> : null}
           </div>
           </>}
-          {labSubject ? <LabPanel key={`${labSubject.gamePk}-${labSubject.pid}-${JSON.stringify(labOpen.filter || {})}`} sportId={sport.id} date={date} lab={sport.lab} yesNo={(t) => !!(isYesNoType && isYesNoType(t))} subject={labSubject}
+          {labSubject ? <React.Suspense fallback={null}><LabPanel key={`${labSubject.gamePk}-${labSubject.pid}-${JSON.stringify(labOpen.filter || {})}`} sportId={sport.id} date={date} lab={sport.lab} yesNo={(t) => !!(isYesNoType && isYesNoType(t))} subject={labSubject}
             init={{ market: labOpen.market, side: labOpen.side, line: labOpen.line, filter: labOpen.filter || null }} entries={labEntries} trackedKeys={trackedKeys}
             defense={(m) => defenseFor(labSubject.opp, labSubject.pos, m, labSubject.pid)} alt={labAlt(labSubject.gamePk)} onOptimize={sendToOptimizer}
-            onTrack={trackLab} onUntrack={untrackBet} onProfile={() => { const n = labSubject.name, id = labSubject.pid; setLabOpen(null); goToAnalysis({ id, name: n }); }} onClose={() => setLabOpen(null)} /> : null}
+            onTrack={trackLab} onUntrack={untrackBet} onProfile={() => { const n = labSubject.name, id = labSubject.pid; setLabOpen(null); goToAnalysis({ id, name: n }); }} onClose={() => setLabOpen(null)} /></React.Suspense> : null}
         </div>
       )}
 

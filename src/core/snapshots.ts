@@ -109,6 +109,9 @@ export function createSnapshotStore(prefix) {
     } finally { db.close(); }
   }
   let lastError: string | null = null;
+  // told after every write (sync, 2026-12-26)
+  const listeners = new Set<(date: string) => void>();
+  const changed = (date: string) => { for (const fn of listeners) { try { fn(date); } catch { /* never blocks a save */ } } };
   let queue: Promise<unknown> = Promise.resolve(); // writes run one at a time, so two pulls never race on a day record
   const enqueue = (fn) => { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; };
   const dayKey = (date) => `day:${date}`;
@@ -127,7 +130,7 @@ export function createSnapshotStore(prefix) {
       try {
         const cur = (await tx("readonly", (s) => s.get(dayKey(date)))) || emptyDay(date);
         const { record, added, confirmed } = mergePull(cur, rows);
-        if (added || confirmed) await tx("readwrite", (s) => { s.put(record, dayKey(date)); });
+        if (added || confirmed) { await tx("readwrite", (s) => { s.put(record, dayKey(date)); }); changed(date); }
         if (Math.random() < 0.05) await prune();
         lastError = null;
         return { added, confirmed };
@@ -142,6 +145,7 @@ export function createSnapshotStore(prefix) {
       try {
         const cur = (await tx("readonly", (s) => s.get(dayKey(date)))) || emptyDay(date);
         await tx("readwrite", (s) => { s.put({ ...cur, rows: [...cur.rows, row] }, dayKey(date)); });
+        changed(date);
         return true;
       } catch (err) { lastError = `Snapshot save failed: ${err instanceof Error ? err.message : String(err)}`; return false; }
     });
@@ -163,5 +167,23 @@ export function createSnapshotStore(prefix) {
     }
     return { text: out.join("\n"), rows: rows.length };
   }
-  return { recordPull, recordBet, loadAll, count, clear, csv, getError: () => lastError };
+  /* ---- sync (core/sync.ts): whole day records ---- */
+  async function days(): Promise<Record<string, any>> {
+    if (!hasIdb) return {};
+    const recs = (await tx("readonly", (s) => s.getAll())) || [];
+    return Object.fromEntries(recs.filter((r) => r && r.date).map((r) => [r.date, r]));
+  }
+  async function getDay(date: string) { return hasIdb ? (await tx("readonly", (s) => s.get(dayKey(date)))) || undefined : undefined; }
+  // merge remote day records in, one at a time behind any pull being recorded
+  function mergeDays(remotes: Record<string, any>, merge: (have: any, incoming: any) => any) {
+    if (!hasIdb) return Promise.resolve();
+    return enqueue(async () => {
+      for (const [date, rec] of Object.entries(remotes)) {
+        const cur = (await tx("readonly", (s) => s.get(dayKey(date)))) || undefined;
+        await tx("readwrite", (s) => { s.put(merge(cur, rec), dayKey(date)); });
+      }
+    });
+  }
+  const onChange = (fn: (date: string) => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+  return { recordPull, recordBet, loadAll, count, clear, csv, getError: () => lastError, days, getDay, mergeDays, onChange };
 }
