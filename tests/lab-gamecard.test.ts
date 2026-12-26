@@ -18,9 +18,11 @@ test("stat lines in each sport's terms", () => {
 // shape of ESPN's NBA game summary (TOR @ LAC, 11/3; trimmed)
 const summary = {
   header: { competitions: [{ date: "2026-11-04T03:30Z", status: { type: { shortDetail: "Final" } }, competitors: [
-    { homeAway: "home", score: "117", winner: true, team: { abbreviation: "LAC" } }, { homeAway: "away", score: "109", winner: false, team: { abbreviation: "TOR" } }] }] },
-  boxscore: { players: [
-    { team: { abbreviation: "LAC", displayName: "LA Clippers" }, statistics: [{ name: "", labels: ["MIN", "PTS", "REB", "AST"], athletes: [
+    { homeAway: "home", score: "117", winner: true, team: { abbreviation: "LAC" }, linescores: [{ displayValue: "30" }, { displayValue: "28" }, { displayValue: "31" }, { displayValue: "28" }] },
+    { homeAway: "away", score: "109", winner: false, team: { abbreviation: "TOR" }, linescores: [{ displayValue: "27" }, { displayValue: "30" }, { displayValue: "26" }, { displayValue: "26" }] }] }] },
+  gameInfo: { venue: { fullName: "Intuit Dome" } },
+  boxscore: { teams: [{ team: { abbreviation: "LAC" }, statistics: [{ name: "fieldGoalPct", label: "Field Goal %", displayValue: "52" }, { name: "assists", label: "Assists", displayValue: "26" }] }], players: [
+    { team: { abbreviation: "LAC", displayName: "LA Clippers" }, statistics: [{ name: "", labels: ["MIN", "PTS", "REB", "AST"], totals: ["", "117", "41", "26"], athletes: [
       { athlete: { id: "1", shortName: "D. Garland" }, starter: true, stats: ["36", "22", "4", "9"] },
       { athlete: { id: "2", shortName: "N. Martinelli" }, didNotPlay: true, reason: "COACH'S DECISION", stats: [] }] }] },
     { team: { abbreviation: "TOR", displayName: "Toronto Raptors" }, statistics: [{ name: "", labels: ["MIN", "PTS", "REB", "AST"], athletes: [
@@ -35,6 +37,11 @@ test("box score: both teams, scores, players with stats, DNPs with reasons", () 
   assert.deepEqual(b.teams[0].tables[0].labels, ["MIN", "PTS", "REB", "AST"]);
   assert.deepEqual(b.teams[0].tables[0].rows.map((r) => [r.name, r.stats[1], r.starter]), [["D. Garland", "22", true]]);
   assert.deepEqual(b.teams[0].tables[0].dnp, [{ id: "2", name: "N. Martinelli", reason: "COACH'S DECISION" }]);
+  assert.deepEqual(b.teams[0].lines, ["30", "28", "31", "28"]);
+  assert.deepEqual(b.teams[0].tables[0].totals, ["", "117", "41", "26"]);
+  assert.equal(b.teams[1].tables[0].totals, null);
+  assert.deepEqual(b.teams[0].stats.fieldGoalPct, { label: "Field Goal %", value: "52" });
+  assert.equal(b.venue, "Intuit Dome");
   assert.equal(parseBox({}, "nba"), null);
 });
 

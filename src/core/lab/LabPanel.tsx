@@ -260,6 +260,8 @@ function LabChart({ games, line, side, lines, onLine, absences = [], exits = [],
   // the bars) to move the line
   const [hover, setHover] = useState<number | null>(null), [box, setBox] = useState<any>(null);
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  // "Show minutes" (12/26): a thin line of each game's minutes (NHL: ice time) on its own scale at the right, off by default
+  const [showMin, setShowMin] = useState<boolean>(() => !!readLS("ef_lab_showmin_v1", false));
   const played = [...games].reverse(), vals = played.map((g) => g.value as number);
   // slots, oldest first: the games in the sample plus the games he missed between its first and last game
   // (12/24). A missed game is a slot with no bar; the hit / miss colors stay green and red.
@@ -267,10 +269,18 @@ function LabChart({ games, line, side, lines, onLine, absences = [], exits = [],
   const gaps = absences.filter((a) => { const t = Date.parse(a.date); return !isNaN(t) && !isNaN(t0) && t > t0 && t < t1; }).map((a) => ({ out: a, date: a.date }));
   const gs: any[] = [...played, ...gaps].sort((a, b) => Date.parse(String(a.date)) - Date.parse(String(b.date)));
   const exitOf = new Map(exits.filter((e) => e.eventId).map((e) => [e.eventId, e]));
-  const W = 640, H = 206, padL = 30, padB = 22, padT = 26, n = gs.length;
+  const minsRaw = played.map((g) => (g.min != null && isFinite(Number(g.min)) && Number(g.min) > 0 ? Number(g.min) : null));
+  const minsOk = minsRaw.some((m) => m != null) && (sportId === "nba" || sportId === "nhl");
+  const secs = minsRaw.some((m) => m != null && m > 100);   // ice time sent in seconds
+  const minOf = (g: any) => { if (g.out || g.min == null) return null; const m = Number(g.min); return isFinite(m) && m > 0 ? (secs ? m / 60 : m) : null; };
+  const drawMin = showMin && minsOk;
+  const W = 640, H = 206, padL = 30, padB = 22, padT = 26, n = gs.length, padR = drawMin ? 30 : 6;
   const top = Math.max(1, ...vals, line ?? 0, lines.length ? lines[lines.length - 1] * 0.6 : 0) * 1.08;
   const y = (v: number) => padT + (H - padT - padB) * (1 - v / top);
-  const bw = (W - padL - 6) / Math.max(n, 1);
+  const bw = (W - padL - padR) / Math.max(n, 1);
+  const mTop = Math.max(1, ...gs.map(minOf).filter((m): m is number => m != null)) * 1.1;
+  const ym = (m: number) => padT + (H - padT - padB) * (1 - m / mTop);
+  const minSegs: string[] = []; { let cur: string[] = []; gs.forEach((g, i) => { const m = minOf(g); if (m == null) { if (cur.length) minSegs.push(cur.join(" ")); cur = []; return; } cur.push(`${padL + (i + 0.5) * bw},${ym(m)}`); }); if (cur.length) minSegs.push(cur.join(" ")); }
   const ticks = [0, top / 2, top].map((t) => Math.round(t));
   const canBox = hasBoxScore(sportId);
   const pos = (ev: React.PointerEvent) => { const svg = ref.current; if (!svg) return null; const r = svg.getBoundingClientRect(); return { x: ((ev.clientX - r.left) / r.width) * W, y: ((ev.clientY - r.top) / r.height) * H }; };
@@ -320,6 +330,12 @@ function LabChart({ games, line, side, lines, onLine, absences = [], exits = [],
             {ex ? <circle cx={x + w / 2} cy={y(0) - barH(v) - 6} r={3.2} fill="var(--warn)" /> : null}
             {n <= 20 ? <text x={x + w / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--ink-3)">{g.opp || ""}</text> : null}</g>;
         })}
+        {drawMin ? <g pointerEvents="none">
+          {[0, Math.round(mTop / 2), Math.round(mTop / 1.1)].map((t) => <text key={t} x={W - 2} y={ym(t) + 4} textAnchor="end" fontSize="10" fill="var(--ink-3)">{t}</text>)}
+          <text x={W - 2} y={padT - 6} textAnchor="end" fontSize="10" fill="var(--ink-3)">{sportId === "nhl" ? "TOI" : "MIN"}</text>
+          {minSegs.map((pts, k) => <polyline key={k} points={pts} fill="none" stroke="var(--ink-2)" strokeWidth={1.5} strokeLinejoin="round" opacity={0.85} />)}
+          {gs.map((g, i) => { const m = minOf(g); return m == null ? null : <circle key={i} cx={padL + (i + 0.5) * bw} cy={ym(m)} r={2.3} fill="var(--panel)" stroke="var(--ink-2)" strokeWidth={1.3} />; })}
+        </g> : null}
         {line != null ? <g><line x1={padL} x2={W} y1={y(line)} y2={y(line)} stroke="var(--accent)" strokeWidth={2} strokeDasharray="6 4" /><rect x={W - 58} y={y(line) - 18} width={56} height={16} rx={3} fill="var(--accent)" /><text x={W - 30} y={y(line) - 6} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--accent-ink)">{lineStr(line)}</text></g> : null}
       </svg>
       {hover != null && gs[hover] ? (() => {
@@ -329,7 +345,8 @@ function LabChart({ games, line, side, lines, onLine, absences = [], exits = [],
           exit={!g.out && g.eventId ? exitOf.get(g.eventId) || null : null} clickable={canBox && !g.out && !!g.eventId}
           style={right ? { right: `${100 - cx0 + 2}%` } : { left: `${cx0 + 2}%` }} />;
       })() : null}
-      {box ? <BoxScoreModal sportId={sportId} eventId={String(box.eventId)} pid={pid} title={`${md(box.date)} ${box.home === false ? "@" : "vs"} ${box.opp || ""}`} onClose={() => setBox(null)} /> : null}
+      {box ? <BoxScoreModal sportId={sportId} market={market} eventId={String(box.eventId)} pid={pid} title={`${md(box.date)} ${box.home === false ? "@" : "vs"} ${box.opp || ""}`} onClose={() => setBox(null)} /> : null}
+      {minsOk ? <div className="row" style={{ justifyContent: "flex-end", marginTop: 4 }}><Switch on={showMin} onChange={(v) => { setShowMin(v); writeLS("ef_lab_showmin_v1", v); }} title={sportId === "nhl" ? "A line of his ice time each game, on the scale at the right" : "A line of his minutes each game, on the scale at the right"}>{sportId === "nhl" ? "Show ice time" : "Show minutes"}</Switch></div> : null}
       <div className="note">Oldest on the left. Green cleared the {side === "under" ? "under" : "line"}, red didn't.{gaps.length ? " OUT marks a game he missed." : ""}{gs.some((g) => !g.out && g.eventId && exitOf.has(g.eventId)) ? " An amber dot means he left that game early." : ""}{gs.some((g) => !g.out && g.team) && new Set(gs.filter((g) => !g.out && g.team).map((g) => g.team)).size > 1 ? " The dashed line is a change of team." : ""}{gapsOff ? " Missed games show only without venue, opponent or other filters." : ""} Hover a bar for that game{canBox ? ", click it for the box score" : ""}. Drag on the chart or click a row to move the line.</div>
     </div>
   );

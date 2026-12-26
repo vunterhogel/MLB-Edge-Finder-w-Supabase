@@ -5,6 +5,7 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { Team, cx } from "../../ui/kit";
+import { teamColor } from "../../ui/teams";
 import { espnSite, jget } from "../espn";
 import { fetchViaProxy } from "../dataProxy";
 import { md } from "./context";
@@ -86,10 +87,11 @@ export function GameHover({ sportId, g, name, pid, market, yn, valueText, hit, e
   );
 }
 
-/* ---- box score ---- */
-interface BoxTable { name: string; labels: string[]; rows: { id: string; name: string; stats: string[]; starter: boolean }[]; dnp: { id: string; name: string; reason: string | null }[] }
-interface BoxTeam { ab: string; name: string; score: string | null; winner: boolean; home: boolean; tables: BoxTable[] }
-interface Box { teams: BoxTeam[]; status: string | null; date: string | null }
+/* ---- box score (12/26 redesign) ---- */
+interface BoxRow { id: string; name: string; stats: string[]; starter: boolean }
+interface BoxTable { key: string; name: string; labels: string[]; rows: BoxRow[]; dnp: { id: string; name: string; reason: string | null }[]; totals: string[] | null }
+interface BoxTeam { ab: string; name: string; score: string | null; winner: boolean; home: boolean; lines: string[]; tables: BoxTable[]; stats: Record<string, { label: string; value: string }> }
+interface Box { teams: BoxTeam[]; status: string | null; date: string | null; venue: string | null }
 const boxCache = new Map<string, Promise<Box | null>>();
 // NFL categories worth showing (returns, punting and fumbles add rows without helping a props read)
 const NFL_CATS = new Set(["passing", "rushing", "receiving", "kicking", "defensive", "interceptions"]);
@@ -98,24 +100,32 @@ export function parseBox(d: any, sportId: string): Box | null {
   if (!d) return null;
   const comp = d.header && d.header.competitions && d.header.competitions[0];
   const comps = (comp && comp.competitors) || [];
-  const teams: BoxTeam[] = (d.boxscore && d.boxscore.players || []).map((t: any) => {
+  const teamStats = (ab: string) => {
+    const t = ((d.boxscore && d.boxscore.teams) || []).find((x: any) => x.team && x.team.abbreviation === ab);
+    const out: Record<string, { label: string; value: string }> = {};
+    for (const st of (t && t.statistics) || []) if (st && st.name) out[st.name] = { label: String(st.label || st.name), value: String(st.displayValue ?? "") };
+    return out;
+  };
+  const teams: BoxTeam[] = ((d.boxscore && d.boxscore.players) || []).map((t: any) => {
     const ab = (t.team && t.team.abbreviation) || "";
     const c = comps.find((x: any) => x.team && x.team.abbreviation === ab) || {};
     const tables: BoxTable[] = (t.statistics || []).filter((cat: any) => sportId !== "nfl" || NFL_CATS.has(String(cat.name))).map((cat: any) => {
-      const rows: BoxTable["rows"] = [], dnp: BoxTable["dnp"] = [];
+      const rows: BoxRow[] = [], dnp: BoxTable["dnp"] = [];
       for (const a of cat.athletes || []) {
         if (!a.athlete) continue;
         const id = String(a.athlete.id), nm = a.athlete.shortName || a.athlete.displayName || "";
         if (a.didNotPlay || !(a.stats && a.stats.length)) dnp.push({ id, name: nm, reason: a.reason || null });
         else rows.push({ id, name: nm, stats: a.stats.map(String), starter: !!a.starter });
       }
-      return { name: String(cat.text || cat.name || ""), labels: (cat.labels || []).map(String), rows, dnp };
+      return { key: String(cat.name || ""), name: String(cat.text || cat.name || ""), labels: (cat.labels || []).map(String), rows, dnp, totals: Array.isArray(cat.totals) && cat.totals.some((x: any) => x !== "") ? cat.totals.map(String) : null };
     }).filter((tb: BoxTable) => tb.rows.length || tb.dnp.length);
-    return { ab, name: (t.team && (t.team.displayName || t.team.name)) || ab, score: c.score != null ? String(c.score) : null, winner: !!c.winner, home: c.homeAway === "home", tables };
+    return { ab, name: (t.team && (t.team.displayName || t.team.name)) || ab, score: c.score != null ? String(c.score) : null, winner: !!c.winner, home: c.homeAway === "home",
+      lines: (c.linescores || []).map((l: any) => String(l.displayValue ?? l.value ?? "")), tables, stats: teamStats(ab) };
   });
   if (!teams.length) return null;
   const st = comp && comp.status && comp.status.type;
-  return { teams, status: st ? st.shortDetail || st.detail || null : null, date: comp ? comp.date || null : null };
+  const venue = d.gameInfo && d.gameInfo.venue ? d.gameInfo.venue.fullName || null : null;
+  return { teams, status: st ? st.shortDetail || st.detail || null : null, date: comp ? comp.date || null : null, venue };
 }
 export function fetchBox(sportId: string, eventId: string): Promise<Box | null> {
   const key = `${sportId}:${eventId}`;
@@ -128,38 +138,136 @@ export function fetchBox(sportId: string, eventId: string): Promise<Box | null> 
   return boxCache.get(key) as Promise<Box | null>;
 }
 
-export function BoxScoreModal({ sportId, eventId, pid, title, onClose }: { sportId: string; eventId: string; pid: string; title: string; onClose: () => void }) {
+/* which columns the market reads, so they're highlighted ([table key or "*", label]) */
+const MARKET_COLS: Record<string, [string, string][]> = {
+  "Points": [["*", "PTS"]], "Rebounds": [["*", "REB"]], "Assists": [["*", "AST"], ["*", "A"]], "Three-Pointers Made": [["*", "3PT"]], "Steals": [["*", "STL"]], "Blocks": [["*", "BLK"]],
+  "Turnovers": [["*", "TO"]], "Pts+Reb+Ast": [["*", "PTS"], ["*", "REB"], ["*", "AST"]], "Pts+Reb": [["*", "PTS"], ["*", "REB"]], "Pts+Ast": [["*", "PTS"], ["*", "AST"]],
+  "Reb+Ast": [["*", "REB"], ["*", "AST"]], "Blocks+Steals": [["*", "BLK"], ["*", "STL"]], "Double-Double": [["*", "PTS"], ["*", "REB"], ["*", "AST"]], "Triple-Double": [["*", "PTS"], ["*", "REB"], ["*", "AST"]],
+  "Shots on Goal": [["*", "SOG"]], "Goals": [["*", "G"]], "Power Play Points": [["*", "PPTOI"]], "Saves": [["goalies", "SV"]],
+  "Passing Yards": [["passing", "YDS"]], "Passing TDs": [["passing", "TD"]], "Pass Completions": [["passing", "C/ATT"]], "Pass Attempts": [["passing", "C/ATT"]], "Interceptions": [["passing", "INT"]],
+  "Rushing Yards": [["rushing", "YDS"]], "Rush Attempts": [["rushing", "CAR"]], "Rushing TDs": [["rushing", "TD"]],
+  "Receptions": [["receiving", "REC"]], "Receiving Yards": [["receiving", "YDS"]], "Receiving TDs": [["receiving", "TD"]],
+  "Kicking Points": [["kicking", "PTS"]], "Field Goals Made": [["kicking", "FG"]],
+};
+// Points in hockey is goals + assists
+MARKET_COLS["Points (NHL)"] = [["*", "G"], ["*", "A"]];
+const hlCols = (sportId: string, market: string, tb: BoxTable) => {
+  const spec = MARKET_COLS[sportId === "nhl" && market === "Points" ? "Points (NHL)" : market] || [];
+  return new Set(tb.labels.map((l, i) => (spec.some(([k, lab]) => (k === "*" || k === tb.key) && lab === l) ? i : -1)).filter((i) => i >= 0));
+};
+// NHL: ESPN sends 21 skater columns; these are the ones a props read uses (the rest behind "Show all columns")
+const NHL_SKATER = ["G", "A", "SOG", "+/-", "TOI", "PPTOI", "SHFT", "BS", "HT", "TK", "GV", "PIM", "FO%"];
+const NHL_GOALIE = ["SA", "GA", "SV", "SV%", "TOI", "PIM"];
+const colsFor = (sportId: string, tb: BoxTable, all: boolean) => {
+  if (sportId !== "nhl" || all) return tb.labels.map((_, i) => i);
+  const want = tb.key === "goalies" ? NHL_GOALIE : NHL_SKATER;
+  return want.map((l) => tb.labels.indexOf(l)).filter((i) => i >= 0);
+};
+const hex = (c: string) => { const n = parseInt(String(c).replace("#", ""), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const tcolor = (sportId: string, ab: string) => { const st = teamColor(sportId, ab) as any; return st.background && String(st.background).startsWith("#") ? String(st.background) : null; };
+const isZero = (v: string) => v === "0" || v === "0-0" || v === "0.0" || v === "0:00" || v === "--";
+
+function BoxTableView({ sportId, team, tb, pid, market, all, color }: { sportId: string; team: BoxTeam; tb: BoxTable; pid: string; market: string; all: boolean; color: string | null }) {
+  const cols = colsFor(sportId, tb, all), hl = hlCols(sportId, market, tb);
+  const showGroups = sportId === "nba" && tb.rows.some((r) => r.starter) && tb.rows.some((r) => !r.starter);
+  const groups: [string | null, BoxRow[]][] = showGroups ? [["Starters", tb.rows.filter((r) => r.starter)], ["Bench", tb.rows.filter((r) => !r.starter)]] : [[null, tb.rows]];
+  const pm = tb.labels.indexOf("+/-");
+  const cell = (v: string, i: number) => <td key={i} className={cx("r num", hl.has(i) && "hl", isZero(v) && !hl.has(i) && "zero", i === pm && v.startsWith("+") && v !== "+0" && "pos", i === pm && v.startsWith("-") && "neg")}>{v}</td>;
+  return (
+    <div className="box-scroll">
+      <table className="box-tbl">
+        <thead><tr><th className="box-name">{team.tables.length > 1 ? tb.name : "Player"}</th>{cols.map((i) => <th key={i} className={cx("r", hl.has(i) && "hl")}>{tb.labels[i]}</th>)}</tr></thead>
+        <tbody>
+          {groups.map(([g, rows]) => <React.Fragment key={g || "all"}>
+            {g ? <tr className="box-group"><td colSpan={cols.length + 1}>{g}</td></tr> : null}
+            {rows.map((r) => <tr key={r.id} className={cx(r.id === String(pid) && "me")} style={r.id === String(pid) && color ? { boxShadow: `inset 3px 0 0 ${color}` } : undefined}>
+              <td className="box-name nw">{r.name}</td>{cols.map((i) => cell(r.stats[i] ?? "", i))}</tr>)}
+          </React.Fragment>)}
+          {tb.totals ? <tr className="box-total"><td className="box-name">Team</td>{cols.map((i) => <td key={i} className={cx("r num", hl.has(i) && "hl")}>{i === pm ? "" : tb.totals![i] ?? ""}</td>)}</tr> : null}
+        </tbody>
+      </table>
+      {tb.dnp.length ? <div className="box-dnp"><span className="note">Did not play</span>{tb.dnp.map((x) => <span key={x.id} className="box-dnp-chip">{x.name}{x.reason ? <span className="note"> · {x.reason.toLowerCase()}</span> : null}</span>)}</div> : null}
+    </div>
+  );
+}
+
+/* team stat comparison: the stats a props read cares about, as paired bars in team colors */
+const COMPARE: Record<string, [string, string, boolean][]> = {   // [stat name, label, is a percentage]
+  nba: [["fieldGoalPct", "FG%", true], ["threePointFieldGoalPct", "3P%", true], ["freeThrowPct", "FT%", true], ["totalRebounds", "Rebounds", false], ["assists", "Assists", false], ["turnovers", "Turnovers", false],
+    ["steals", "Steals", false], ["blocks", "Blocks", false], ["pointsInPaint", "Points in paint", false], ["fastBreakPoints", "Fast break points", false], ["largestLead", "Largest lead", false]],
+  nhl: [["shotsTotal", "Shots", false], ["powerPlayGoals", "Power play goals", false], ["faceoffPercent", "Faceoff %", true], ["hits", "Hits", false], ["blockedShots", "Blocked shots", false], ["takeaways", "Takeaways", false], ["giveaways", "Giveaways", false], ["penaltyMinutes", "Penalty minutes", false]],
+  nfl: [["totalYards", "Total yards", false], ["netPassingYards", "Passing yards", false], ["rushingYards", "Rushing yards", false], ["firstDowns", "First downs", false], ["thirdDownEff", "3rd down", false], ["turnovers", "Turnovers", false], ["possessionTime", "Possession", false], ["totalPenaltiesYards", "Penalties", false]],
+};
+function TeamCompare({ sportId, a, b, ca, cb }: { sportId: string; a: BoxTeam; b: BoxTeam; ca: string; cb: string }) {
+  const rows = (COMPARE[sportId] || []).filter(([k]) => a.stats[k] || b.stats[k]);
+  if (!rows.length) return <div className="note" style={{ padding: "16px 0" }}>ESPN didn't send team stats for this game.</div>;
+  const val = (v?: { value: string }) => { const x = parseFloat(String(v ? v.value : "").replace(/[^0-9.]/g, "")); return isFinite(x) ? x : 0; };
+  return (
+    <div className="box-compare">
+      <div className="box-compare-head"><span><Team sport={sportId} ab={a.ab} /></span><span /><span style={{ textAlign: "right" }}><Team sport={sportId} ab={b.ab} /></span></div>
+      {rows.map(([k, label, pct]) => {
+        const va = val(a.stats[k]), vb = val(b.stats[k]), tot = va + vb || 1;
+        return <div key={k} className="box-compare-row">
+          <span className="num">{a.stats[k] ? a.stats[k].value : "–"}{pct ? "%" : ""}</span>
+          <div><div className="box-compare-label">{label}</div><div className="box-bar"><i style={{ width: `${(va / tot) * 100}%`, background: ca }} /><i style={{ width: `${(vb / tot) * 100}%`, background: cb }} /></div></div>
+          <span className="num" style={{ textAlign: "right" }}>{b.stats[k] ? b.stats[k].value : "–"}{pct ? "%" : ""}</span>
+        </div>;
+      })}
+    </div>
+  );
+}
+
+export function BoxScoreModal({ sportId, eventId, pid, title, market = "", onClose }: { sportId: string; eventId: string; pid: string; title: string; market?: string; onClose: () => void }) {
   const [box, setBox] = useState<Box | null | undefined>(undefined);
+  const [tab, setTab] = useState<string | null>(null), [all, setAll] = useState(false);
   useEffect(() => { let live = true; setBox(undefined); fetchBox(sportId, eventId).then((b) => { if (live) setBox(b); }); return () => { live = false; }; }, [sportId, eventId]);
   // Escape closes only the box score, not the Trend Lab panel behind it (capture phase, stopped here)
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); e.stopImmediatePropagation(); onClose(); } }; document.addEventListener("keydown", k, true); return () => document.removeEventListener("keydown", k, true); }, [onClose]);
-  // his team first
-  const teams = box ? [...box.teams].sort((a, b) => Number(b.tables.some((t) => t.rows.concat(t.dnp as any).some((r: any) => r.id === String(pid)))) - Number(a.tables.some((t) => t.rows.concat(t.dnp as any).some((r: any) => r.id === String(pid))))) : [];
-  const head = box && box.teams.length === 2 ? (() => { const [a, h] = box.teams[0].home ? [box.teams[1], box.teams[0]] : [box.teams[0], box.teams[1]]; return `${a.ab} ${a.score ?? ""} @ ${h.ab} ${h.score ?? ""}`; })() : title;
+  const hasMe = (t: BoxTeam) => t.tables.some((tb) => tb.rows.some((r) => r.id === String(pid)) || tb.dnp.some((r) => r.id === String(pid)));
+  const ordered = box ? [...box.teams].sort((x, y) => Number(x.home) - Number(y.home)) : [];   // away first, like a scoreboard
+  const mine = box ? box.teams.find(hasMe) || box.teams[0] : null;
+  const cur = tab || (mine ? mine.ab : null);
+  // team colors; if the two are too close, the second falls back to a neutral so the bars stay readable
+  const colors: Record<string, string> = {};
+  if (box) {
+    const [a, b] = ordered, c1 = (a && tcolor(sportId, a.ab)) || "var(--accent)", c2raw = b ? tcolor(sportId, b.ab) : null;
+    const close = c1.startsWith("#") && c2raw ? hex(c1).reduce((s, v, i) => s + Math.abs(v - hex(c2raw)[i]), 0) < 90 : false;
+    if (a) colors[a.ab] = c1; if (b) colors[b.ab] = !c2raw || close ? "var(--ink-3)" : c2raw;
+  }
+  const periods = Math.max(0, ...ordered.map((t) => t.lines.length));
+  const pName = (i: number) => (i < (sportId === "nhl" ? 3 : 4) ? `${i + 1}` : sportId === "nhl" && i >= 4 ? "SO" : i === (sportId === "nhl" ? 3 : 4) ? "OT" : `${i - 3}OT`);
+  const when = box && box.date ? new Date(box.date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) : title;
+  const team = box && cur ? box.teams.find((t) => t.ab === cur) : null;
   return createPortal(
     <div className="scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="dialog boxdlg" role="dialog" aria-modal="true" aria-label={`Box score: ${head}`}>
-        <div className="row" style={{ justifyContent: "space-between", gap: 12 }}>
-          <div><h2 style={{ margin: 0 }}>{head}</h2><div className="note">{[box && box.status, title].filter(Boolean).join(" · ")}</div></div>
-          <button className="btn icon ghost" aria-label="Close" onClick={onClose}><X size={18} /></button>
-        </div>
-        {box === undefined ? <div className="note" style={{ padding: "24px 0" }}>Loading the box score…</div>
-          : !box ? <div className="note" style={{ padding: "24px 0" }}>ESPN's box score for this game couldn't be loaded. Try again in a moment.</div>
-          : teams.map((t) => (
-            <section key={t.ab} className="box-team">
-              <div className="row" style={{ gap: 8, margin: "14px 0 6px" }}><Team sport={sportId} ab={t.ab} /><b>{t.name}</b>{t.score != null ? <span className={cx("num", t.winner && "pos")}>{t.score}</span> : null}</div>
-              {t.tables.map((tb, i) => (
-                <div key={i} className="box-scroll">
-                  {tb.rows.length ? <table className="tbl box-tbl">
-                    <thead><tr><th>{t.tables.length > 1 ? tb.name : "Player"}</th>{tb.labels.map((l, j) => <th key={j} className="r">{l}</th>)}</tr></thead>
-                    <tbody>{tb.rows.map((r) => <tr key={r.id} className={cx(r.id === String(pid) && "me")}><td className="nw">{r.name}{r.starter && sportId === "nba" ? <span className="note"> S</span> : null}</td>{r.stats.map((s, j) => <td key={j} className="r num">{s}</td>)}</tr>)}</tbody>
-                  </table> : null}
-                  {tb.dnp.length ? <div className="note" style={{ margin: "4px 0 8px" }}>Did not play: {tb.dnp.map((x) => `${x.name}${x.reason ? ` (${x.reason.toLowerCase()})` : ""}`).join(", ")}</div> : null}
-                </div>
-              ))}
-            </section>
-          ))}
-        {box ? <div className="note" style={{ marginTop: 10 }}>Players ruled out before the game don't appear in ESPN's box score{sportId === "nfl" ? "; NFL box scores also leave out anyone without a stat" : ""}.</div> : null}
+      <div className="dialog boxdlg" role="dialog" aria-modal="true" aria-label={`Box score ${title}`}>
+        <button className="btn icon ghost box-close" aria-label="Close" onClick={onClose}><X size={18} /></button>
+        {box === undefined ? <div className="note" style={{ padding: "28px 0" }}>Loading the box score…</div>
+          : !box ? <div className="note" style={{ padding: "28px 0" }}>ESPN's box score for this game couldn't be loaded. Try again in a moment.</div>
+          : <>
+            <div className="box-head">
+              <table className="box-line">
+                <thead><tr><th />{Array.from({ length: periods }, (_, i) => <th key={i} className="r">{pName(i)}</th>)}<th className="r">T</th></tr></thead>
+                <tbody>{ordered.map((t) => (
+                  <tr key={t.ab} className={cx(t.winner ? "win" : ordered.some((x) => x.winner) && "lose")}>
+                    <td><span className="box-stripe" style={{ background: colors[t.ab] }} /><Team sport={sportId} ab={t.ab} lg /><span className="box-team-name">{t.name}</span></td>
+                    {Array.from({ length: periods }, (_, i) => <td key={i} className="r num">{t.lines[i] ?? ""}</td>)}
+                    <td className="r num box-score-total">{t.score ?? ""}</td>
+                  </tr>))}</tbody>
+              </table>
+              <div className="box-meta"><b>{box.status || "Final"}</b><span>{when}</span>{box.venue ? <span>{box.venue}</span> : null}</div>
+            </div>
+            <div className="box-tabs" role="tablist">
+              {ordered.map((t) => <button key={t.ab} role="tab" aria-selected={cur === t.ab} className={cx("box-tab", cur === t.ab && "on")} style={cur === t.ab ? { boxShadow: `inset 0 -3px 0 ${colors[t.ab]}` } : undefined} onClick={() => setTab(t.ab)}>
+                <Team sport={sportId} ab={t.ab} /> {t.name}{hasMe(t) ? <span className="note"> · his team</span> : null}</button>)}
+              {ordered.length === 2 ? <button role="tab" aria-selected={cur === "__cmp"} className={cx("box-tab", cur === "__cmp" && "on")} onClick={() => setTab("__cmp")}>Team stats</button> : null}
+              <span className="grow" />
+              {sportId === "nhl" && cur !== "__cmp" ? <button className="linkbtn" onClick={() => setAll(!all)}>{all ? "Fewer columns" : "Show all columns"}</button> : null}
+            </div>
+            {cur === "__cmp" && ordered.length === 2 ? <TeamCompare sportId={sportId} a={ordered[0]} b={ordered[1]} ca={colors[ordered[0].ab]} cb={colors[ordered[1].ab]} />
+              : team ? team.tables.map((tb, i) => <BoxTableView key={i} sportId={sportId} team={team} tb={tb} pid={pid} market={market} all={all} color={colors[team.ab] || null} />) : null}
+            <div className="note" style={{ marginTop: 10 }}>{market && MARKET_COLS[sportId === "nhl" && market === "Points" ? "Points (NHL)" : market] ? `Highlighted: the columns ${market} reads. ` : ""}Players ruled out before the game don't appear in ESPN's box score{sportId === "nfl" ? "; NFL box scores also leave out anyone without a stat" : ""}.</div>
+          </>}
       </div>
     </div>, document.body);
 }
