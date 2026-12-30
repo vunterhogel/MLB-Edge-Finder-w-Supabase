@@ -284,12 +284,11 @@ export const Empty = ({ title, children, action }) => <div className="empty"><b>
 export const Banner = ({ kind = "warn", children, onClose = null }) => <div className={cx("banner", kind)}><span className="grow">{children}</span>{onClose ? <button type="button" aria-label="Dismiss" onClick={onClose}><X size={14} /></button> : null}</div>;
 
 /* ---------- marks ---------- */
+// Edge Finder's EF monogram (Hunter's logo, 2026-12-30), traced to an exact outline. currentColor, so it's white on
+// the dark theme and ink on the light one. The same outline makes the favicon and the home-screen icons in public/.
+export const LOGO_PATH = "M0 0 1435 0 1325.5 164.5 802 164.5 802 329 1249 329 1139.5 493 802 493 802 823 181 823 290.5 657.5 630 657.5 630 493 293.5 493 184 329 630 329 630 164.5 109.5 164.5Z";
 export const Logo = () => (
-  <svg className="mark" viewBox="0 0 26 26" aria-hidden="true">
-    <rect width="26" height="26" rx="6" fill="var(--accent)" />
-    <rect x="7" y="6" width="2" height="14" rx="1" fill="var(--accent-ink)" />
-    <rect x="9" y="10" width="11" height="6" rx="1.5" fill="var(--accent-ink)" />
-  </svg>
+  <svg className="mark" viewBox="0 0 1435 823" aria-hidden="true"><path d={LOGO_PATH} fill="currentColor" /></svg>
 );
 const I = (p) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p} />;
 export function SportIcon({ sport, size = 17 }) {
