@@ -15,7 +15,7 @@ import { HubTop } from "../hub/common";
 import { DEFAULT_BUILD, EMPTY_POOL_FILTERS, RANK_BY, boardLogLegs, buildParlays, combineLegs, dedupeLegs, filterPool, myBetLegs, started } from "./model";
 import { legSetKey, syncParlayResults, trackParlay, useParlays } from "./store";
 import { LegRow, ParlayNumbers, legPick } from "./ParlayCard";
-import { Badge, Btn, Empty, Field, MultiPick, Pop, SearchField, Seg, Select, SportIcon, Stat, Switch, TextIn, cx, fDay, fNum, fOdds, fPct, fSigned, toast, tone, MStripRow } from "../ui/kit";
+import { Badge, Btn, Empty, Field, GameTag, MultiPick, Pop, SearchField, Seg, Select, SportIcon, Stat, Switch, TextIn, cx, fDay, fNum, fOdds, fPct, fSigned, toast, tone, MStripRow } from "../ui/kit";
 
 const SPORT_LABELS = Object.fromEntries(HUB_SPORTS.map((s) => [s.id, s.label]));
 const kickLabel = (l) => {
@@ -156,7 +156,7 @@ export default function ParlayBuilder({ active = true, navigate = null }) {
                 </tr>
                 {/* phones: the columns that don't fit, and the exclude button (2026-12-30) */}
                 <MStripRow cols={8} lead={1} items={[
-                  ["", String(l.game).replace("@", " @ ")],
+                  ["", <GameTag key="g" sport={l.sport} game={l.game} />, "mgame"],
                   ["Starts", kickLabel(l)],
                   ["Model", l.modelP != null ? fPct(l.modelP) : null],
                   ["Edge", l.edge != null ? fSigned(l.edge) : null, tone(l.edge)],

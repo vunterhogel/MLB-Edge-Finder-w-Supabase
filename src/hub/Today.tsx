@@ -9,11 +9,10 @@ import { fetchOpenBetResults, gradeOpenBets } from "../core/bets";
 import { betFromEntry, getBoard, getCredits, getSlate, setSlate, useLive } from "../core/live";
 import { settleBoardLog } from "../core/boardlog";
 import { getParlays, syncParlayResults, useParlays } from "../parlay/store";
-import { gameText } from "../core/cards";
 import { HUB_SPORT, HUB_SPORTS } from "./sports";
 import { setSportBets, useHubBets } from "./useHubBets";
 import { HubTop, betNet, betUnits, dailySeries, isSettled } from "./common";
-import { Badge, Banner, Btn, Empty, Panel, SportIcon, SportTag, Stat, cx, fDay, fNum, fOdds, fPct, fSigned, fTime, fUnits, pickLabel, toast, todayYmd, tone, MStripRow } from "../ui/kit";
+import { Badge, Banner, Btn, Empty, GameTag, Panel, SportIcon, SportTag, Stat, cx, fDay, fNum, fOdds, fPct, fSigned, fTime, fUnits, pickLabel, toast, todayYmd, tone, MStripRow } from "../ui/kit";
 import { Spark } from "../ui/charts";
 
 const dayOffset = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -170,7 +169,7 @@ export default function Today({ active = true, navigate }) {
                       <td className="r num">{fOdds(e.odds)}</td><td className="r num hide-s">{fPct(e.modelP)}</td><td className={cx("r num", tone(e.ev))} style={{ fontWeight: 620 }}>{fSigned(e.ev)}</td>
                       <td className="r">{on ? <Btn sm icon on aria-label="Tracked" title="Tracked. Click to remove it from My bets." onClick={() => untrack(id, e)}><Check /></Btn> : <Btn sm icon aria-label="Track this play" title="Track this play" onClick={() => track(id, e)}><Plus /></Btn>}</td>
                     </tr>
-                    <MStripRow cols={7} lead={1} items={[["", gameText(e.game)], ["Model", e.modelP != null ? fPct(e.modelP) : null]]} /></React.Fragment>); })}</tbody>
+                    <MStripRow cols={7} lead={1} items={[["", <GameTag key="g" sport={id} game={e.game} />, "mgame"], ["Model", e.modelP != null ? fPct(e.modelP) : null]]} /></React.Fragment>); })}</tbody>
                 </table>
               ) : <Empty title="No odds pulled today">Pull odds on a sport's Slate and the best plays across every sport show up here.</Empty>}
             </Panel>

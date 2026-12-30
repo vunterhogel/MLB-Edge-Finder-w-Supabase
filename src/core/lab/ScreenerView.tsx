@@ -5,7 +5,7 @@
 import React, { useMemo, useState } from "react";
 import { BookmarkPlus, Check, ChevronDown, ChevronUp, FlaskConical, Pencil, Sparkles, X } from "lucide-react";
 import { Btn, Field, GameTag, MStripRow, MultiPick, Pop, Seg, Select, SortPicker, Switch, TextIn, Th, cx, fOdds, fPct, fSigned, readLS, tone, writeLS } from "../../ui/kit";
-import { TrackBtn, gameText } from "../cards";
+import { TrackBtn } from "../cards";
 import { BUILT_IN_RULES, DEFAULT_RULE, describeRule, screen } from "./screener";
 import type { ScreenDefense, ScreenRule, ScreenRow, ScreenSubject } from "./screener";
 import { OPP_TIERS, ordinal } from "./dvp";
@@ -147,7 +147,7 @@ export function ScreenerView({ sportId, markets, timeLabel, hasDefense, subjects
                 </tr>
                 {/* phones: the columns that don't fit (2026-12-30) */}
                 <MStripRow cols={12} items={[
-                  ["", gameText(r.game)],
+                  ["", <GameTag key="g" sport={sportId} game={r.game} />, "mgame"],
                   ["Book", r.bookLine != null ? (yesNo(r.market) ? "Yes" : lineStr(r.bookLine)) : null],
                   find ? ["Vs book", r.cushion != null ? `${r.cushion > 0 ? "+" : ""}${Number(r.cushion.toFixed(1))}` : null, r.cushion > 0 ? "pos" : r.cushion < 0 ? "neg" : ""] : null,
                   hasDefense ? ["Opp D", r.oppRank != null ? <>{ordinal(r.oppRank)}{r.goalie ? <> · <GoalieTag inline g={r.goalie} /></> : null}</> : null, r.oppTier ? `opp-${r.oppTier}` : ""] : null,

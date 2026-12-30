@@ -103,7 +103,7 @@ export const BoardRow = React.memo(function BoardRow({ e, sportId, cfg, tracked,
       <td className="r"><TrackBtn tracked={tracked} onTrack={() => onTrack(e)} onUntrack={onUntrack ? () => onUntrack(e) : null} /></td>
     </tr>
     {<MStripRow cols={n} lead={1} items={[
-          wide ? ["", gameText(e.game)] : null,
+          wide ? ["", <GameTag key="g" sport={sportId} game={e.game} />, "mgame"] : null,
           ["Proj", yn ? fPct(e.proj) : e.proj == null ? null : <>{Number(e.proj).toFixed(2)}{pm ? <span className={pm.strength === "miss" ? "neg" : pm.strength === "thin" ? "dim" : "pos"}> {fDelta(pm.delta)}</span> : null}</>],
           ["Market", e.novig != null ? fPct(e.novig) : null],
           ["Model", e.modelP != null ? <>{fPct(e.modelP)} <span className="dim">{e.fair}</span></> : null],
@@ -167,7 +167,7 @@ export function TrendRow({ c, entry, sportId, cfg, tracked, onTrack, onUntrack =
       <td className="r">{entry ? <TrackBtn compact tracked={tracked} onTrack={() => onTrack(entry)} onUntrack={onUntrack ? () => onUntrack(entry) : null} /> : null}</td>
     </tr>
     <MStripRow cols={12} items={[
-          ["", gameText(c.game)],
+          ["", <GameTag key="g" sport={sportId} game={c.game} />, "mgame"],
           ["Odds", c.odds != null ? fOdds(c.odds) : null],
           ["Opp D", c.oppRank != null ? <>{ordinal(c.oppRank)}{c.goalie ? <> · <GoalieTag inline g={c.goalie} /></> : null}</> : null, c.oppTier ? `opp-${c.oppTier}` : ""],
           [c.opp ? `Vs ${c.opp}` : "Vs opp", rateText(c.vsOpp)],

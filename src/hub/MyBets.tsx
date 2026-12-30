@@ -4,10 +4,9 @@
    parlays (status / date / search / sort; the single-bet filters don't apply).
    Each sport's bets stay stored separately; parlays have their own store (src/parlay/store.ts). */
 import React, { useEffect, useMemo, useState } from "react";
-import { Download, HardDriveDownload, HardDriveUpload, ListFilter, RefreshCw, Trash2, X } from "lucide-react";
+import { Download, HardDriveDownload, HardDriveUpload, ListFilter, MoreHorizontal, RefreshCw, Trash2, X } from "lucide-react";
 import { projMeta } from "../core/ui";
 import { EMPTY_BET_FILTERS, betFacets, betFiltersActive, betsBackupJson, betsCsv, betStats, downloadText, fetchOpenBetResults, filterSortBets, gradeOpenBets, mergeRestored, newFromBackup, refreshBetLines } from "../core/bets";
-import { gameText } from "../core/cards";
 import { HUB_SPORT, HUB_SPORTS } from "./sports";
 import { getParlays, parlayDate, parlaysCsv, setParlays, syncParlayResults, useParlays } from "../parlay/store";
 import { TrackedParlay } from "../parlay/ParlayCard";
@@ -51,11 +50,11 @@ const BetRow = React.memo(function BetRow({ b, showSport, checked, onCheck, onOd
   return (<>
     <tr>
       <td><input type="checkbox" className="check" aria-label={`Select ${b.name}`} checked={checked} onChange={(e) => onCheck(b, e.target.checked)} /></td>
-      <td>{showSport ? <span className="mid hide-s" style={{ display: "inline-block", verticalAlign: "-3px", marginRight: 8 }} title={HUB_SPORT[b._sport].label}><SportIcon sport={b._sport} size={15} /></span> : null}{isLine ? <span className="dim">Game line</span> : <span className="name trunc" style={{ maxWidth: 138, display: "inline-block", verticalAlign: "bottom" }}>{b.name}</span>}{b.live ? <> <Badge kind="live" title="Placed while the game was in progress">Live</Badge></> : null}{b.source === "trend" ? <> <Badge kind="accent" title={`Trend Lab pick: ${b.trendNote || ""}${b.priceSrc === "alt" ? ". Priced from the DK alt pull." : b.priceSrc === "typed" ? ". Price typed in." : ""}`}>Trend</Badge></> : null}<div className="show-s sub"><b>{pick}</b> {b.type}</div></td>
+      <td>{showSport ? <span className="mid bet-sport" style={{ display: "inline-block", verticalAlign: "-3px", marginRight: 8 }} title={HUB_SPORT[b._sport].label}><SportIcon sport={b._sport} size={15} /></span> : null}{isLine ? <span className="dim">Game line</span> : <span className="name trunc" style={{ maxWidth: 138, display: "inline-block", verticalAlign: "bottom" }}>{b.name}</span>}{b.live ? <> <Badge kind="live" title="Placed while the game was in progress">Live</Badge></> : null}{b.source === "trend" ? <> <Badge kind="accent" title={`Trend Lab pick: ${b.trendNote || ""}${b.priceSrc === "alt" ? ". Priced from the DK alt pull." : b.priceSrc === "typed" ? ". Price typed in." : ""}`}>Trend</Badge></> : null}<div className="show-s sub"><b>{pick}</b> {b.type}</div></td>
       <td className="pick hide-s"><span className="trunc" style={{ maxWidth: 172, display: "inline-block", verticalAlign: "bottom" }}><b>{pick}</b> <span className="mid">{b.type}</span></span></td>
       <td className="hide-s hide-t" title={BOOK_LABELS[b.book] || b.book}><GameTag sport={b._sport} game={b.game} /></td>
       <td className="r num hide-s hide-m">{b.proj != null ? <>{yn ? fPct(b.proj) : Number(b.proj).toFixed(2)}{pm ? <span className={pm.strength === "miss" ? "neg" : pm.strength === "thin" ? "dim" : "pos"} title="How far the projection sits on your side of the line"> {fDelta(pm.delta)}</span> : null}</> : <span className="dim">{"–"}</span>}</td>
-      <td className="r"><input className="cell num" aria-label="Odds" inputMode="numeric" value={b.odds} onChange={(e) => onOdds(b, e.target.value)} /></td>
+      <td className="r"><input className="cell num mcell-odds" aria-label="Odds" inputMode="numeric" value={b.odds} onChange={(e) => onOdds(b, e.target.value)} /></td>
       <td className="r hide-s"><input className="cell num" style={{ width: 52 }} aria-label="Units" inputMode="decimal" title={b.suggested > 0 ? `Quarter Kelly suggests ${b.suggested}u` : undefined} value={b.units} onChange={(e) => onUnits(b, e.target.value)} /></td>
       <td className="r num hide-s">{b.modelP != null ? fPct(b.modelP) : <span className="dim">Manual</span>}</td>
       <td className={cx("r num hide-s hide-m", tone(b.edge))}>{b.modelP != null ? fSigned(b.edge) : ""}</td>
@@ -69,7 +68,7 @@ const BetRow = React.memo(function BetRow({ b, showSport, checked, onCheck, onOd
     </tr>
     {/* phones: the columns that don't fit, with units still editable (2026-12-30) */}
     <MStripRow cols={14} lead={1} items={[
-      ["", gameText(b.game)],
+      b.game ? ["", <GameTag key="g" sport={b._sport} game={b.game} />, "mgame"] : null,
       ["Proj", b.proj != null ? <>{yn ? fPct(b.proj) : Number(b.proj).toFixed(2)}{pm ? <span className={pm.strength === "miss" ? "neg" : pm.strength === "thin" ? "dim" : "pos"}> {fDelta(pm.delta)}</span> : null}</> : null],
       ["Units", <input key="u" className="cell num mcell" aria-label="Units" inputMode="decimal" value={b.units} onChange={(e) => onUnits(b, e.target.value)} />],
       ["Model", b.modelP != null ? fPct(b.modelP) : "Manual"],
@@ -263,15 +262,23 @@ export default function MyBets({ active = true }) {
   const today = todayYmd();
   let budget = shown;
 
+  const fileBtns = (<>
+    <Btn disabled={nothing} onClick={exportCSV} title="Download every tracked bet as a CSV"><Download />Download CSV</Btn>
+    <Btn disabled={nothing} onClick={backup} title="Save a .json backup you can restore later or on another device"><HardDriveDownload />Back up</Btn>
+    <label className="btn filebtn" title="Restore bets from a .json backup" tabIndex={0}><HardDriveUpload />Restore
+      <input type="file" accept="application/json,.json" onChange={(e) => { restore(e.target.files && e.target.files[0]); e.target.value = ""; }} />
+    </label>
+  </>);
+
   return (
     <>
       <HubTop title="My bets">
-        <Btn disabled={nothing} onClick={exportCSV} title="Download every tracked bet as a CSV"><Download /><span className="hide-s">Download CSV</span></Btn>
-        <Btn disabled={nothing} onClick={backup} title="Save a .json backup you can restore later or on another device"><HardDriveDownload /><span className="hide-s">Back up</span></Btn>
-        <label className="btn filebtn" title="Restore bets from a .json backup" tabIndex={0}><HardDriveUpload /><span className="hide-s">Restore</span>
-          <input type="file" accept="application/json,.json" onChange={(e) => { restore(e.target.files && e.target.files[0]); e.target.value = ""; }} />
-        </label>
-        <Btn disabled={refreshing || onlyParlays} onClick={askRefreshLines} title="Pull the current price for each open tracked bet, to see line movement and closing line value">{refreshing ? "Refreshing" : "Refresh lines"}</Btn>
+        {/* phones: CSV, backup and restore sit under ⋯ so the header stays on one line (2026-12-30) */}
+        <span className="show-si"><Pop right width={220} button={(o, t) => <Btn icon on={o} onClick={t} aria-label="Export and backup" title="Export and backup"><MoreHorizontal /></Btn>}>
+          <div className="grid" style={{ gap: 8 }}>{fileBtns}</div>
+        </Pop></span>
+        <span className="hide-s row" style={{ gap: 8 }}>{fileBtns}</span>
+        <Btn disabled={refreshing || onlyParlays} onClick={askRefreshLines} title="Pull the current price for each open tracked bet, to see line movement and closing line value"><span className="hide-s">{refreshing ? "Refreshing" : "Refresh lines"}</span><span className="show-si">{refreshing ? "Refreshing" : "Lines"}</span></Btn>
         <Btn kind="primary" disabled={settling} onClick={settleAll}><RefreshCw /><span className="hide-s">{settling ? "Settling" : "Settle finished"}</span></Btn>
       </HubTop>
       <div className="screen">
