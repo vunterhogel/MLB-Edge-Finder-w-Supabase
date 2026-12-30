@@ -63,7 +63,9 @@ h1, h2, h3, p { margin: 0; }
 .side { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 .brand { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--line); flex: none; }
 .brand b { font-weight: 720; font-stretch: 118%; font-size: 14.5px; letter-spacing: -0.01em; white-space: nowrap; }
-.mark { width: 30px; height: 17px; flex: none; color: var(--ink); }
+/* next to the wordmark the EF mark is centred on the capitals of "Edge Finder" (not the line box, which includes
+   the g's tail), 2026-12-30. The home-screen icons and favicon get a small optical nudge instead (public/). */
+.mark { width: 30px; height: 17px; flex: none; color: var(--ink); transform: translateY(-3%); }
 .nav { padding: 10px 8px; overflow: auto; flex: 1; }
 .nav h3 { font-size: 11.5px; font-weight: 550; color: var(--ink-3); padding: 12px 10px 6px; }
 .nav-item { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px; border-radius: 6px; color: var(--ink-2); font-weight: 520; text-align: left; position: relative; }
