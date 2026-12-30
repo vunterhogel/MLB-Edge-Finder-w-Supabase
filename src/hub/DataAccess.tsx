@@ -42,17 +42,20 @@ function PullsSection() {
   const [err, setErr] = useState("");
   const [until, setUntil] = useState("month");
   const [saving, setSaving] = useState(false);
-  useEffect(() => { if (getAccessCode()) getPullSettings().then(setS).catch((e) => setErr(e.message)); }, []);
+  // the duration picker starts at whatever the server has (a pause past 2090 is "until I turn them back on")
+  const load = (r: PullSettings) => { setS(r); const p = r.manualPausedUntil || r.autoPausedUntil; if (isPaused(p)) setUntil(new Date(p!).getUTCFullYear() >= 2090 ? "forever" : "month"); };
+  useEffect(() => { if (getAccessCode()) getPullSettings().then(load).catch((e) => setErr(e.message)); }, []);
   if (!getAccessCode()) return null;
   const mode = !s ? null : isPaused(s.manualPausedUntil) ? "off" : isPaused(s.autoPausedUntil) ? "manual" : "auto";
   const pausedUntil = s ? (mode === "off" ? s.manualPausedUntil : s.autoPausedUntil) : null;
-  async function choose(next: string) {
-    const t = until === "month" ? nextMonthStartET() : FOREVER;
+  async function choose(next: string, dur = until) {
+    const t = dur === "month" ? nextMonthStartET() : FOREVER;
     setSaving(true);
     try {
       const r = await setPullSettings(next === "auto" ? { autoPausedUntil: null, manualPausedUntil: null } : next === "manual" ? { autoPausedUntil: t, manualPausedUntil: null } : { autoPausedUntil: t, manualPausedUntil: t });
-      setS(r);
-      toast(next === "auto" ? "Automatic and manual odds pulls are on." : next === "manual" ? "Automatic pulls paused. Manual pulls still work." : "All odds pulls paused. No credits will be spent.");
+      load(r);
+      const howLong = dur === "forever" ? " until you turn them back on" : " until the 1st";
+      toast(next === "auto" ? "Automatic and manual odds pulls are on." : next === "manual" ? `Automatic pulls paused${howLong}. Manual pulls still work.` : `All odds pulls paused${howLong}. No credits will be spent.`);
     } catch (e) { toast(`Couldn't change it: ${(e as Error).message}`); }
     setSaving(false);
   }
@@ -65,7 +68,7 @@ function PullsSection() {
           <Seg label="Odds pulls" value={mode} onChange={(v) => { if (!saving && v !== mode) void choose(v); }} options={[["auto", "Automatic + manual"], ["manual", "Manual only"], ["off", "Paused"]]} />
           <div className="row wrap" style={{ alignItems: "center" }}>
             <span className="note">When pausing:</span>
-            <Select sm label="How long to pause" value={until} onChange={setUntil} options={[["month", "Until the 1st (plan resets)"], ["forever", "Until I turn them back on"]]} />
+            <Select sm label="How long to pause" value={until} onChange={(v) => { setUntil(v); if (mode !== "auto" && !saving) void choose(mode, v); }} options={[["month", "Until the 1st (plan resets)"], ["forever", "Until I turn them back on"]]} />
           </div>
           {mode !== "auto" ? <p className="note">{mode === "off" ? "No pulls" : "No automatic pulls"} {untilText(pausedUntil)}.</p> : null}
         </div>
