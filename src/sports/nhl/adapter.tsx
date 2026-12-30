@@ -159,6 +159,12 @@ const game = {
   statusLabel: (g) => (g.status !== "PENDING" ? null
     : g.homeGoalie && g.awayGoalie && goalieConfirmed(g.homeGoalie.status) && goalieConfirmed(g.awayGoalie.status) ? { t: "Goalies confirmed", k: "accent" }
     : { t: "Goalies expected", k: "" }),
+  // the Slate row's per-team lines: goalie, confirmed or expected, record
+  facts: (g) => ({ rows: [["away", g.away], ["home", g.home]].map(([s, ab]) => {
+    const gl = g[`${s}Goalie`], rec = g[`${s}Rec`];
+    return { team: ab, main: gl ? gl.name : null, rec,
+      tag: g.status !== "PENDING" || !gl ? null : goalieConfirmed(gl.status) ? { t: "Confirmed", k: "accent", title: "Starting goalie confirmed" } : { t: "Expected", k: "", title: "ESPN's expected starter, not confirmed yet" } };
+  }) }),
   finalSuffix: (g) => (g.period && g.period > 3 ? `/${periodLabel(g.period)}` : ""),
   liveLabel: (g) => `${periodLabel(g.period)} ${g.clock || ""}`,
 };

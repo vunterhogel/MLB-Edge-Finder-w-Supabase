@@ -191,6 +191,8 @@ const game = {
   // expected vs confirmed: the player list is ESPN's depth chart plus the injury report. Inactives come out about
   // 90 minutes before kickoff and aren't in our data, so pregame it's always "expected" (MLB's "pending").
   statusLabel: (g) => (g.status === "SCHEDULED" ? { t: "Starters expected", k: "", title: "Players are ESPN's depth chart plus the injury report. Inactives come out about 90 minutes before kickoff and aren't in our data, so check them before betting." } : null),
+  // the Slate row's per-team lines: record, starters expected (no pregame confirmation source yet), venue
+  facts: (g) => ({ note: g.venue || null, rows: [["away", g.away], ["home", g.home]].map(([s, ab]) => ({ team: ab, main: g[`${s}Rec`] || "", tag: g.status === "SCHEDULED" ? { t: "Expected", k: "", title: "Starters are ESPN's depth chart plus the injury report. Inactives come out about 90 minutes before kickoff and aren't in our data yet." } : null })) }),
   finalSuffix: (g) => (g.period && g.period > 4 ? "/OT" : ""),
   liveLabel: (g) => `${g.period > 4 ? "OT" : `Q${g.period}`} ${g.clock || ""}`,
 };

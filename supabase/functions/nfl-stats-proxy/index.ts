@@ -24,7 +24,11 @@ const ALLOWED_HOSTS = new Set([
   "github.com",
   "objects.githubusercontent.com",
   "raw.githubusercontent.com",
+  // the NBA's own daily lineups file (Expected -> Confirmed starting fives), the one nba.com's lineups page reads
+  // (2026-12-30). It only answers requests that look like they come from nba.com.
+  "stats.nba.com",
 ]);
+const NBA_HEADERS = { "Referer": "https://www.nba.com/", "Origin": "https://www.nba.com" };
 
 export default {
   fetch: async (req: Request): Promise<Response> => {
@@ -61,6 +65,7 @@ export default {
         headers: {
           "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
           "Accept": "text/csv,application/json,application/octet-stream,*/*",
+          ...(host === "stats.nba.com" ? NBA_HEADERS : {}),
         },
         redirect: "follow",
       });

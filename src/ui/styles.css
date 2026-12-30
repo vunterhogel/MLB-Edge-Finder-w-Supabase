@@ -432,7 +432,14 @@ button.name:hover { color: var(--accent); text-decoration: underline; text-under
   .tbl td:first-child, .tbl th:first-child { padding-left: 12px; } .tbl td:last-child, .tbl th:last-child { padding-right: 12px; }
   .tbl td, .tbl th { padding-left: 6px; padding-right: 6px; } .tbl tr.detail > td { padding: 4px 12px 14px; }
   .game-row { grid-template-columns: 62px minmax(0, 1fr) auto 24px; gap: 4px 10px; padding: 8px 12px; } .game-row .hide-s { display: none; }
-  .game-row .game-sub { grid-column: 2 / -1; margin-top: -2px; } .accent-text { color: var(--accent); }
+  .game-row .game-sub { grid-column: 1 / -1; grid-row: 2; margin-top: 0; } .accent-text { color: var(--accent); }
+  /* phones: time + venue/status on the first line with the odds button, the team lines underneath (2026-12-30) */
+  .game-row > .matchup { display: none; }
+  .game-row > .game-when { grid-column: 1; grid-row: 1; }
+  .game-row > .game-meta { grid-column: 2; grid-row: 1; min-width: 0; }
+  .game-row > .game-actions { grid-column: 3; grid-row: 1; }
+  .game-row > .exp { grid-column: 4; grid-row: 1; }
+  .game-meta .facts-note { font-size: 12px; line-height: 1.35; }
   .matchup { grid-template-columns: 46px 30px 16px 46px 30px; column-gap: 5px; } .team.lg { width: 46px; }
   .game-actions { grid-template-columns: auto; } .game-actions .btn { width: auto; }
   .game-when { white-space: normal; font-size: 12.5px; }
@@ -521,4 +528,25 @@ button.name:hover { color: var(--accent); text-decoration: underline; text-under
   input.cell.mcell-odds { width: 48px; height: 22px; padding: 0 2px; border: 0; border-bottom: 1px dashed var(--line-2); border-radius: 0; background: transparent; }
   input.cell.mcell-odds:focus { border-bottom: 1px solid var(--accent); background: transparent; }
   .bet-sport { margin-right: 6px !important; }
+}
+/* Slate row details (2026-12-30): one line per team, columns lined up across the two lines (tile, name/record,
+   confirmed vs expected, record), the venue to the right on desktop and underneath on phones. Nothing truncates. */
+.game-facts { min-width: 0; }
+.facts { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 22px; min-width: 0; }
+.facts-teams { display: grid; grid-template-columns: auto auto auto auto; justify-content: start; align-items: center; column-gap: 9px; row-gap: 4px; }
+.fact { display: contents; }
+.facts.scored .facts-teams { grid-template-columns: auto auto auto auto auto; }
+.facts .team { height: 18px; min-width: 0; padding: 0 5px; font-size: 10.5px; border-radius: 3px; justify-self: start; }
+.fact-main { font-size: 13px; color: var(--ink); white-space: nowrap; }
+.fact-score { font-size: 14px; font-weight: 700; min-width: 18px; text-align: right; } .fact-score.lose { color: var(--ink-3); font-weight: 560; }
+.fact-rec { font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
+.facts-note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; color: var(--ink-3); }
+.tag { display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 3px; font-size: 11px; font-weight: 600; color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--line-2); white-space: nowrap; }
+.tag.accent { color: var(--accent); background: var(--accent-soft); box-shadow: none; }
+@media (max-width: 900px) {
+  .facts { gap: 5px 12px; }
+  .facts-teams { column-gap: 7px; row-gap: 3px; }
+  .fact-main { font-size: 12.5px; }
+  .facts-note { width: 100%; font-size: 12px; }
+  .facts-note .badge { height: 18px; padding: 0 6px; font-size: 11px; }
 }

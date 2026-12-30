@@ -22,7 +22,7 @@ import { getBets, setBets, subscribeBets } from "./betStore";
 import { getParlays, setParlays, subscribeParlays } from "../parlay/store";
 import { getCard, replaceCard, subscribeCard } from "../optimizer/picks";
 import { getAccessCode, SUPABASE_ANON_KEY, SUPABASE_URL } from "./odds";
-import { SyncEngine, SyncError, emptyState, type Coll, type SyncState } from "./sync";
+import { SyncEngine, SyncError, canon, emptyState, type Coll, type SyncState } from "./sync";
 import { logByDay, logDaySig, mergeLogDay, mergeSnapDay, snapDaySig } from "./syncMerge";
 
 const URL_SYNC = `${SUPABASE_URL}/functions/v1/ef-sync`;
@@ -76,7 +76,7 @@ function collections(): Coll[] {
       }),
       clear: () => setBets(sport, []),
     });
-    out.push({ kind: "value", name: `overrides:${id}`, read: () => st.loadBookOverrides(), apply: (v) => st.saveBookOverrides(v) });
+    out.push({ kind: "value", name: `overrides:${id}`, read: () => st.loadBookOverrides(), apply: (v) => st.saveBookOverrides(v), isBlank: (v) => canon(v ?? {}) === canon(st.defaultBookOverrides()) });
     out.push({
       kind: "days", name: `boardlog:${id}`,
       sigs: async () => { await st.boardLogReady; return Object.fromEntries(Object.entries(logByDay(st.loadBoardLog())).map(([d, rows]) => [d, logDaySig(rows)])); },
@@ -121,8 +121,8 @@ function collections(): Coll[] {
     }),
     clear: () => setParlays([]),
   });
-  out.push({ kind: "value", name: "optimizer-card", read: () => getCard(), apply: (v) => replaceCard(v), clear: () => replaceCard({ picks: [], settings: getCard().settings }) });
-  out.push({ kind: "value", name: "board-presets", read: () => readJson(LS_PRESETS), apply: (v) => { try { localStorage.setItem(LS_PRESETS, JSON.stringify(v)); } catch { /* storage full */ } } });
+  out.push({ kind: "value", name: "optimizer-card", read: () => getCard(), apply: (v) => replaceCard(v), isBlank: (v) => !v || !Array.isArray(v.picks) || !v.picks.length, clear: () => replaceCard({ picks: [], settings: getCard().settings }) });
+  out.push({ kind: "value", name: "board-presets", read: () => readJson(LS_PRESETS), isBlank: (v) => !v || (Array.isArray(v) ? !v.length : typeof v === "object" && !Object.keys(v).length), apply: (v) => { try { localStorage.setItem(LS_PRESETS, JSON.stringify(v)); } catch { /* storage full */ } } });
   return out;
 }
 

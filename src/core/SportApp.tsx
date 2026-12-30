@@ -7,7 +7,7 @@ import { annotateEntry } from "./provenance";
 import { appliedPulls, fetchServerPull, listServerPulls, saveAppliedPulls } from "./autopull";
 import { BoardHead, BoardRow, TrendRow } from "./cards";
 import { makeDeltaSignal } from "./signals";
-import { Chip, GameDetail } from "./slate";
+import { Chip, GameDetail, SlateFacts, slateFacts } from "./slate";
 import { PlayerAnalysis, PlayerAnalysisIntro } from "./analysis";
 import { ModelPage } from "./model";
 import { readTarget } from "./lab/target";
@@ -1024,7 +1024,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
                       <Team sport={sport.id} ab={g.home} lg /><span className={cx("num", fin && g.homeScore < g.awayScore && "lose")}>{scored ? g.homeScore : ""}</span>
                     </div>
                     <div className="hide-s"><Chip s={g.status} label={sport.game.statusLabel ? sport.game.statusLabel(g) : null} /></div>
-                    <div className="hide-s mid trunc">{g.manual ? "Added by hand" : sport.game.subtitle(g)}</div>
+                    <div className="hide-s game-facts">{g.manual ? <span className="mid">Added by hand</span> : <SlateFacts facts={slateFacts(sport, g)} sportId={sport.id} />}</div>
                     <div className="game-actions" onClick={(e) => e.stopPropagation()}>
                       <span className="hide-s">{trackedByGame[g.pk] ? <Badge kind="accent" title={`${trackedByGame[g.pk]} open tracked bet${trackedByGame[g.pk] === 1 ? "" : "s"} on this game`}>{trackedByGame[g.pk]} tracked</Badge> : null}</span>
                       {g.manual || fin ? <span /> : hasOdds
@@ -1032,11 +1032,18 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
                         : <Btn kind="primary" disabled={busy || !!pullingAll} onClick={() => getOdds(g)}><Download />{busy ? "Pulling" : "Pull odds"}</Btn>}
                     </div>
                     <Expander open={isOpen} label={isOpen ? "Hide lineups" : "Show lineups"} onClick={(e) => { e.stopPropagation(); expand(g); }} />
-                    {/* phones: the status, venue line and tracked count the desktop row shows (2026-12-30) */}
-                    <div className="show-s game-sub note">
-                      {[sport.game.statusLabel ? (sport.game.statusLabel(g) || {}).t : null, g.manual ? "Added by hand" : sport.game.subtitle(g)].filter(Boolean).join(" · ")}
-                      {trackedByGame[g.pk] ? <> · <span className="accent-text">{trackedByGame[g.pk]} tracked</span></> : null}
-                    </div>
+                    {/* phones: the same team lines under the matchup; the status chip only when the lines carry no
+                        confirmed/expected tags of their own (2026-12-30) */}
+                    {/* phones: the team lines replace the big matchup (one line per team, score once it starts), with the
+                        venue, status chip and tracked count beside the time (2026-12-30) */}
+                    {g.manual ? <div className="show-s game-meta note">Added by hand</div> : (() => {
+                      const fx = slateFacts(sport, g), tagged = (fx.rows || []).some((r) => r.tag);
+                      const chip = tagged || g.status === "LIVE" || fin ? null : <Chip s={g.status} label={sport.game.statusLabel ? sport.game.statusLabel(g) : null} />;
+                      return (<>
+                        <div className="show-s game-meta"><SlateFacts part="note" facts={fx} sportId={sport.id} tracked={trackedByGame[g.pk] || 0} chip={chip} /></div>
+                        <div className="show-s game-sub"><SlateFacts part="rows" facts={fx} sportId={sport.id} scores={scored ? [g.awayScore, g.homeScore, fin] : null} /></div>
+                      </>);
+                    })()}
                   </div>
                   {isOpen ? (
                     <div className="game-detail">

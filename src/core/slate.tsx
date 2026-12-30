@@ -28,6 +28,35 @@ export const STATUS = {
 // label: a sport's own pregame wording (sport.game.statusLabel), e.g. NHL "Goalies expected" / "Goalies confirmed"
 export function Chip({ s, label = null }: { s: string; label?: { t: string; k: string; title?: string } | null }) { const m = label || STATUS[s] || STATUS.SCHEDULED; return <Badge kind={m.k} title={(m as any).title}>{s === "LIVE" ? <span className="dot" /> : null}{m.t}</Badge>; }
 
+/* A Slate row's details, one line per team (2026-12-30): team tile, the name that matters (goalie, starting pitcher,
+   record), whether it's confirmed or still expected, then the record. Replaces the one long subtitle string, which
+   truncated on desktop and ran on as a paragraph on phones. The lines share one grid so the columns line up.
+   facts: { rows: [{ team, main, tag?: { t, k, title }, rec? }], note? } from the sport's game.facts(g). */
+export const slateFacts = (sport, g) => (sport.game.facts ? sport.game.facts(g) : { rows: [], note: sport.game.subtitle(g) });
+// part: "rows" = only the team lines, "note" = only the venue/chip/tracked line, otherwise both (desktop).
+// scores [away, home] (phones, where these lines stand in for the matchup): shown once a game is live or final.
+export function SlateFacts({ facts, sportId, chip = null, tracked = 0, part = null, scores = null }) {
+  if (!facts) return null;
+  const rows = facts.rows || [];
+  const sc = scores && scores[0] != null && scores[1] != null ? scores : null, fin = !!(scores && scores[2]);
+  const showRows = part !== "note" && rows.length, showNote = part !== "rows" && (facts.note || chip || tracked);
+  if (!showRows && !showNote) return null;
+  return (
+    <div className={cx("facts", sc && "scored")}>
+      {showRows ? <div className="facts-teams">{rows.map((r, i) => (
+        <div key={r.team} className="fact">
+          <Team sport={sportId} ab={r.team} />
+          {sc ? <span className={cx("fact-score num", fin && sc[i] < sc[1 - i] && "lose")}>{sc[i]}</span> : null}
+          <span className={cx("fact-main", !r.main && "dim")}>{r.main || "TBD"}</span>
+          <span>{r.tag ? <span className={cx("tag", r.tag.k)} title={r.tag.title}>{r.tag.t}</span> : null}</span>
+          <span className="fact-rec num">{r.rec || ""}</span>
+        </div>
+      ))}</div> : null}
+      {showNote ? <div className="facts-note">{chip}{facts.note ? <span>{facts.note}</span> : null}{tracked ? <span className="accent-text">{tracked} tracked</span> : null}</div> : null}
+    </div>
+  );
+}
+
 // column headings for each sport's lineup stat line (the adapter's row.stat string, split on its separators)
 const LINEUP_HEADERS = { mlb: ["AVG", "OPS"], nba: ["MIN", "PTS", "REB", "AST", "3PM"], nhl: ["GP", "G-A-P", "SOG", "TOI"] };
 const TONE = { bad: "lost", good: "won", warn: "warn", muted: "" };
@@ -82,7 +111,7 @@ function LineupCol({ c, g, sportId, heads, onDraft, onAnalysis }) {
   const split = heads.length > 1 && c.rows.every((r) => r.stat == null || String(r.stat).split(/ · |\//).length === heads.length);
   return (
     <div className="lineup">
-      <ColTitle title={c.title} g={g} sportId={sportId} right={c.rows.length ? `${c.rows.length} players` : null} />
+      <ColTitle title={c.title} g={g} sportId={sportId} right={c.right || (c.rows.length ? `${c.rows.length} players` : null)} />
       {c.rows.length === 0 ? <div className="note" style={{ padding: 14 }}>{c.empty ? cap(String(c.empty).replace(/—/g, "").trim()) : "Not posted yet."}</div> : (
         <table className="tbl inset tight roster">
           <thead><tr><th className="idx">#</th><th>Player</th>{split ? heads.map((h) => <th className="r statc" key={h} style={h.length > 4 ? { width: 82 } : undefined}>{h}</th>) : <th className="r recentc">Recent</th>}<th className="act" /></tr></thead>

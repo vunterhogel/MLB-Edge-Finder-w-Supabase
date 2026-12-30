@@ -17,7 +17,10 @@
 export type Json = any;
 
 export interface ItemsColl { kind: "items"; name: string; read(): Record<string, Json>; apply(upserts: Record<string, Json>, deletes: string[]): void; clear?(): void | Promise<void> }
-export interface ValueColl { kind: "value"; name: string; read(): Json | undefined; apply(v: Json): void; clear?(): void | Promise<void> }
+/** isBlank: an untouched default (no overrides set, an empty card). Until this device has synced the value once, a
+    blank never replaces a real value in either direction: a brand-new device can't push its defaults over the server's
+    real value, and a blank already on the server (pushed by such a device) can't overwrite real values here (2026-12-30). */
+export interface ValueColl { kind: "value"; name: string; read(): Json | undefined; apply(v: Json): void; isBlank?(v: Json): boolean; clear?(): void | Promise<void> }
 export interface DaysColl {
   kind: "days"; name: string;
   /** dayId -> signature of what this device has for that day */
@@ -108,6 +111,8 @@ export class SyncEngine {
         } else if (c.kind === "value") {
           const h = hash(r.data);
           if (st.values[c.name] === h) continue;
+          // first sync of this value here: a blank on the server doesn't replace a real local value (pushed next)
+          if (st.values[c.name] === undefined && c.isBlank && c.isBlank(r.data)) { const mine = c.read(); if (mine !== undefined && !c.isBlank(mine)) continue; }
           c.apply(r.data); st.values[c.name] = h; pulled++;
         } else {
           const have = (st.days[c.name] ||= {})[r.id];
@@ -155,6 +160,7 @@ export class SyncEngine {
       } else if (c.kind === "value") {
         const v = c.read();
         if (v === undefined) continue;
+        if (st.values[c.name] === undefined && c.isBlank && c.isBlank(v)) continue;   // never seed the server with a blank
         const h = hash(v);
         if (st.values[c.name] !== h) rows.push({ coll: c.name, id: "v", data: v, _done: () => { st.values[c.name] = h; } });
       } else if (this.dirtyDays.has(c.name)) {

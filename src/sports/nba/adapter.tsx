@@ -259,22 +259,44 @@ function analysisCtx(d, spot, profile) {
 /* ---- Slate: what the shared game panel shows for a basketball game ---- */
 const game = {
   subtitle: (g) => (g.venue || "TBD") + (g.awayRec || g.homeRec ? ` · ${g.awayRec || "—"} / ${g.homeRec || "—"}` : ""),
-  // expected vs confirmed: our starters are ESPN's depth chart plus the injury report. Official starting lineups come
-  // out about 30 minutes before tip and aren't in our data, so pregame they're always "expected" (MLB's "pending").
-  statusLabel: (g) => (g.status === "SCHEDULED" ? { t: "Starters expected", k: "", title: "Starters are ESPN's depth chart plus the injury report. Official lineups come out about 30 minutes before tip and aren't in our data, so check late scratches before betting." } : null),
+  // expected vs confirmed (2026-12-30): the NBA's own lineups file (data.ts fetchOfficialLineups) lists each team's
+  // expected five and flips it to confirmed about 30 minutes before tip. Without that file it's ESPN's depth chart.
+  statusLabel: (g) => {
+    if (g.status !== "SCHEDULED") return null;
+    const n = [g.awayLineup, g.homeLineup].filter((l) => l && l.status === "confirmed").length;
+    if (n === 2) return { t: "Lineups confirmed", k: "accent", title: "Both starting fives confirmed by the NBA" };
+    if (n === 1) return { t: "1 lineup confirmed", k: "", title: "One team's starting five is confirmed; the other is still expected" };
+    return { t: "Starters expected", k: "", title: g.awayLineup || g.homeLineup ? "The NBA's expected starting fives. They're confirmed about 30 minutes before tip." : "Starters are ESPN's depth chart plus the injury report. The NBA's lineups file wasn't available." };
+  },
+  // the Slate row's per-team lines: record, starting five confirmed or expected, venue
+  facts: (g) => ({ note: g.venue || null, rows: [["away", g.away], ["home", g.home]].map(([s, ab]) => {
+    const l = g[`${s}Lineup`];
+    return { team: ab, main: g[`${s}Rec`] || "",
+      tag: g.status !== "SCHEDULED" ? null : l && l.status === "confirmed" ? { t: "Confirmed", k: "accent", title: `Starting five confirmed: ${l.starters.map((p) => p.name).join(", ")}` }
+        : { t: "Expected", k: "", title: l ? `Expected starting five: ${l.starters.map((p) => p.name).join(", ")}` : "ESPN's depth chart; the NBA's lineups file wasn't available" } };
+  }) }),
   finalSuffix: (g) => (g.period && g.period > 4 ? `/${g.period === 5 ? "OT" : `${g.period - 4}OT`}` : ""),
   liveLabel: (g) => `${g.period > 4 ? "OT" : `Q${g.period}`} ${g.clock || ""}`,
 };
 const perG = (log, k) => (log && log.season && log.season.g ? log.season[k] / log.season.g : null);
 const f1 = (x) => (x == null || isNaN(x) ? "—" : Number(x).toFixed(1));
-function nbaRow(d, p, i) {
+// the official lineup's word on a player (display only; the model's starters are still the depth chart's)
+function officialChip(p, lineup) {
+  if (!lineup) return null;
+  const me = normName(p.name);
+  if (lineup.starters.some((s) => normName(s.name) === me)) return { text: lineup.status === "confirmed" ? "Starts" : "Exp. start", tone: lineup.status === "confirmed" ? "good" : "muted", title: lineup.status === "confirmed" ? "In the NBA's confirmed starting five" : "In the NBA's expected starting five" };
+  if ((lineup.inactive || []).some((n) => normName(n) === me)) return { text: "Inactive", tone: "bad", title: "Listed inactive by the NBA" };
+  if (p.isStarter) return { text: lineup.status === "confirmed" ? "Bench" : "Not in exp. five", tone: "warn", title: "The depth chart (which the model uses) has him starting, but the NBA's lineup doesn't" };
+  return null;
+}
+function nbaRow(d, p, i, lineup = null) {
   const lg = d.logs[p.id];
   const r = lg && lg.recent && lg.recent.games ? lg.recent : null;
   const rg = (k) => (r ? f1(r[k] / r.games) : "—");
   return {
     id: p.id, idx: i + 1, name: p.name,
     chip: { text: `${p.pos}${p.isStarter ? "*" : ""}`, tone: "muted", title: p.isStarter ? "depth-chart starter" : "rotation" },
-    chips: [p.depthConfirmed === false ? { text: "?", tone: "warn", title: "No confirmed depth chart for this team, so the order is the roster listing, not verified starters" } : null, injuryChip(p.injuryStatus)].filter(Boolean),
+    chips: [officialChip(p, lineup), p.depthConfirmed === false ? { text: "?", tone: "warn", title: "No confirmed depth chart for this team, so the order is the roster listing, not verified starters" } : null, injuryChip(p.injuryStatus)].filter(Boolean),
     stat: `${f1(perG(lg, "min"))} · ${f1(perG(lg, "pts"))} · ${f1(perG(lg, "reb"))} · ${f1(perG(lg, "ast"))} · ${f1(perG(lg, "fg3m"))}`,
     detail: [
       { text: `model base: ${lg && lg.season ? Math.round(lg.season.g) : 0} gm · MIN/PTS/REB/AST/3PM per game` },
@@ -283,8 +305,8 @@ function nbaRow(d, p, i) {
     player: { id: p.id, name: p.name }, draft: { kind: "player", id: p.id, name: p.name },
   };
 }
-function teamColumn(title, team, d) {
-  return { title, empty: "— roster unavailable —", rows: (team.featured || []).map((p, i) => nbaRow(d, p, i)) };
+function teamColumn(title, team, d, lineup = null) {
+  return { title, empty: "— roster unavailable —", right: lineup ? `Lineup ${lineup.status}` : null, rows: (team.featured || []).map((p, i) => nbaRow(d, p, i, lineup)) };
 }
 function slateView(g, d) {
   const gp = gameProbs(d.lambdaH, d.lambdaA);
@@ -298,7 +320,7 @@ function slateView(g, d) {
       ...(ppg(d.home.standings) ? [{ label: `${g.home} PPG`, v: ppg(d.home.standings) }] : []),
     ],
     gameLine: { lambdaA: d.lambdaA, lambdaH: d.lambdaH, home: gp.home, away: gp.away, total: gp.totalLambda, note: "team scoring environment (points for / against per game, shrunk to league) × home court. Win % splits regulation ties evenly for OT." },
-    sections: [[teamColumn(`${g.away} (away)`, d.away, d), teamColumn(`${g.home} (home)`, d.home, d)]],
+    sections: [[teamColumn(`${g.away} (away)`, d.away, d, g.awayLineup), teamColumn(`${g.home} (home)`, d.home, d, g.homeLineup)]],
   };
 }
 

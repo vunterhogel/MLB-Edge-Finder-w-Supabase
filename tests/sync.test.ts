@@ -158,3 +158,28 @@ test("merge rules: board-log rows and snapshot days", () => {
   assert.equal(day.last["c|dk"], 2);
   assert.notEqual(snapDaySig(day), snapDaySig({ date: "d", rows: day.rows.slice(0, 2), last: {} }));
 });
+
+test("a brand-new device's blank value never replaces a real one (either direction) until it has synced once", async () => {
+  const srv = fakeServer();
+  const blankAware = (d: ReturnType<typeof device>) => { const c = d.eng.colls.get("card") as any; c.isBlank = (v: any) => !v || !v.picks || !v.picks.length; return d; };
+  // the phone syncs first with an empty card: nothing is seeded
+  const phone = blankAware(device(srv, "hunter"));
+  phone.local.card = { picks: [], settings: { budget: 5 } };
+  await phone.eng.cycle();
+  assert.ok(![...srv.rows.values()].some((x) => x.coll === "card"), "a blank card is not pushed to an empty server");
+  // a blank that reached the server anyway (old client) doesn't overwrite the desktop's real card on its first sync
+  const old = device(srv, "hunter");
+  old.local.card = { picks: [], settings: { budget: 5 } };
+  await old.eng.cycle();
+  const desk = blankAware(device(srv, "hunter"));
+  desk.local.card = { picks: [1, 2], settings: { budget: 10 } };
+  await desk.eng.cycle();
+  assert.deepEqual(desk.local.card.picks, [1, 2], "the real card is kept");
+  // ...and it's the real card that the phone gets next
+  await phone.eng.cycle();
+  assert.deepEqual(phone.local.card.picks, [1, 2]);
+  // once synced, a deliberate clear does travel
+  desk.local.card = { picks: [], settings: { budget: 10 } };
+  await desk.eng.cycle(); await phone.eng.cycle();
+  assert.deepEqual(phone.local.card.picks, []);
+});

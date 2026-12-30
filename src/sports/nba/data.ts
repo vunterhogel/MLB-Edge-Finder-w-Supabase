@@ -2,6 +2,7 @@
    ESPN for schedule / rosters / depth / logs / box scores; The Odds API via odds-proxy for prices. */
 import { espnSite, fetchGamelog, fetchSummary, jget, num, numOrNull } from "../../core/espn";
 import { normName, oddsProxyFetch, sideOf } from "../../core/odds";
+import { fetchViaProxy } from "../../core/dataProxy";
 import { evPerUnit, impliedProb, probToAmerican } from "../../core/math";
 import { ALL_PLAYER_PROPS, GAME_MARKETS, MARKET_TO_TYPE, TEAMS, TYPE_TO_MARKET } from "./config";
 import { calibrateToMarket, jointGameProbs, marginProb } from "./engine";
@@ -48,8 +49,40 @@ export function mapGame(ev) {
   };
 }
 export async function fetchSchedule(date) {
-  const d = await jget(`${ESPN_SITE}/scoreboard?dates=${String(date).replace(/-/g, "")}`);
-  return (d.events || []).map(mapGame);
+  const [d, lineups] = await Promise.all([
+    jget(`${ESPN_SITE}/scoreboard?dates=${String(date).replace(/-/g, "")}`),
+    fetchOfficialLineups(date).catch(() => null),   // display only; the Slate works without it
+  ]);
+  return (d.events || []).map(mapGame).map((g) => (lineups ? { ...g, awayLineup: lineups[g.away] || null, homeLineup: lineups[g.home] || null } : g));
+}
+
+/* ---- official starting lineups (2026-12-30) ----
+   The NBA's own daily file (what nba.com/players/todays-lineups reads), through our data proxy. Each team's five
+   starters come in as "Expected" and flip to "Confirmed" about 30 minutes before tip; once confirmed the file also
+   lists the bench and who is inactive. DISPLAY ONLY: the model still uses ESPN's depth chart for starters (feeding
+   this file into the model is a model change, held for a checkpoint). */
+const NBA_TO_ESPN = { NOP: "NO", GSW: "GS", NYK: "NY", SAS: "SA", UTA: "UTAH", WAS: "WSH" };
+export function parseOfficialLineups(data) {
+  const out = {};
+  for (const gm of (data && data.games) || []) {
+    for (const t of [gm.homeTeam, gm.awayTeam]) {
+      if (!t || !t.teamAbbreviation) continue;
+      const ps = t.players || [];
+      const starters = ps.filter((p) => p.position && p.rosterStatus !== "Inactive").map((p) => ({ name: p.playerName || `${p.firstName} ${p.lastName}`, pos: p.position }));
+      if (!starters.length) continue;
+      const confirmed = ps.filter((p) => p.position).every((p) => p.lineupStatus === "Confirmed");
+      out[NBA_TO_ESPN[t.teamAbbreviation] || t.teamAbbreviation] = {
+        status: confirmed ? "confirmed" : "expected",
+        starters,
+        inactive: ps.filter((p) => p.rosterStatus === "Inactive").map((p) => p.playerName || `${p.firstName} ${p.lastName}`),
+      };
+    }
+  }
+  return out;
+}
+export async function fetchOfficialLineups(date) {
+  const url = `https://stats.nba.com/js/data/leaders/00_daily_lineups_${String(date).replace(/-/g, "")}.json`;
+  return parseOfficialLineups(JSON.parse(await fetchViaProxy(url)));
 }
 /* ---- team schedule (for rest/back-to-back computation, doc §4) ---- */
 export async function fetchTeamSchedule(teamId, year) {

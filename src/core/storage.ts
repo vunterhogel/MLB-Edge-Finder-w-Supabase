@@ -33,6 +33,7 @@ export function createStorage(prefix, MODEL_VERSION, DEFAULT_BOOK_OVERRIDES = {}
   // Run (matching the workaround users were already doing by hand) and "same as
   // main book" for everything else.
   function loadBookOverrides() { try { const v = JSON.parse(localStorage.getItem(LS_BOOK_OVERRIDES)); return v && typeof v === "object" ? v : { ...DEFAULT_BOOK_OVERRIDES }; } catch { return { ...DEFAULT_BOOK_OVERRIDES }; } }
+  function defaultBookOverrides() { return { ...DEFAULT_BOOK_OVERRIDES }; }
   function saveBookOverrides(o) { try { localStorage.setItem(LS_BOOK_OVERRIDES, JSON.stringify(o)); } catch { /* storage unavailable */ } }
 
   /* ---- Board Snapshot Logger ----
@@ -244,5 +245,5 @@ export function createStorage(prefix, MODEL_VERSION, DEFAULT_BOOK_OVERRIDES = {}
     if (changed) saveBoardLog(updated);
   }
 
-  return { MODEL_VERSION, LS_BETS, LS_CREDITS, LS_BOARD_LOG, BOARD_DB_KEY, snapshots, loadBets, saveBets, loadCredits, loadShowCoverage, saveShowCoverage, loadBookOverrides, saveBookOverrides, idbDel, boardLogReady, loadBoardLog, saveBoardLog, onBoardLogChange, resetBoardLogCache, getBoardLogSaveError, appendBoardLog, settleBoardLog };
+  return { MODEL_VERSION, LS_BETS, LS_CREDITS, LS_BOARD_LOG, BOARD_DB_KEY, snapshots, loadBets, saveBets, loadCredits, loadShowCoverage, saveShowCoverage, loadBookOverrides, saveBookOverrides, defaultBookOverrides, idbDel, boardLogReady, loadBoardLog, saveBoardLog, onBoardLogChange, resetBoardLogCache, getBoardLogSaveError, appendBoardLog, settleBoardLog };
 }

@@ -187,6 +187,8 @@ const propsForKind = (kind) => (kind === "pitcher" ? PITCHER_PROPS : HITTER_PROP
 /* ---- Slate: what the shared game panel shows for a baseball game ---- */
 const game = {
   subtitle: (g) => `${(g.awaySP && g.awaySP.name) || "TBD"} vs ${(g.homeSP && g.homeSP.name) || "TBD"}`,
+  // the Slate row's per-team lines: probable starting pitcher, record (lineup status is the row's chip)
+  facts: (g) => ({ rows: [["away", g.away], ["home", g.home]].map(([s, ab]) => ({ team: ab, main: (g[`${s}SP`] && g[`${s}SP`].name) || null, rec: g[`${s}Rec`] || "" })) }),
   finalSuffix: (g) => (g.inning && g.inning > 9 ? `/F${g.inning}` : ""),
   liveLabel: (g) => {
     const st = (g.inningState || "").toLowerCase();
