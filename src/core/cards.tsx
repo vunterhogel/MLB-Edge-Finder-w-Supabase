@@ -6,7 +6,7 @@ import { impliedProb, suggestedUnits } from "./math";
 import { projMeta } from "./ui";
 import { ordinal } from "./lab/dvp";
 import { GoalieTag, withGoalie } from "./lab/GoalieTag";
-import { Badge, Btn, Edge, Expander, GameTag, HBar, cap, cx, fDelta, fOdds, fPct, fSigned, pickLabel, tone } from "../ui/kit";
+import { Badge, Btn, cap, cx, Edge, Expander, fDelta, fOdds, fPct, fSigned, GameTag, HBar, MStripRow, pickLabel, tone } from "../ui/kit";
 
 export function TrackBtn({ tracked, onTrack, onUntrack = null, compact = false }) {
   if (tracked) return <Btn sm on icon={compact} disabled={!onUntrack} onClick={onUntrack || undefined} title={onUntrack ? "Tracked. Click to remove it from My bets." : "Tracked"} aria-label="Tracked"><Check />{compact ? null : <span className="hide-s hide-m">Tracked</span>}</Btn>;
@@ -102,6 +102,14 @@ export const BoardRow = React.memo(function BoardRow({ e, sportId, cfg, tracked,
       {cfg.hasSignals === false ? null : <td className="c hide-s hide-m">{sig ? <span className={cx("sig", sig)} title={`${sig === "strong" ? "Strong" : "Moderate"} projection signal`} /> : null}</td>}
       <td className="r"><TrackBtn tracked={tracked} onTrack={() => onTrack(e)} onUntrack={onUntrack ? () => onUntrack(e) : null} /></td>
     </tr>
+    {<MStripRow cols={n} lead={1} items={[
+          wide ? ["", gameText(e.game)] : null,
+          ["Proj", yn ? fPct(e.proj) : e.proj == null ? null : <>{Number(e.proj).toFixed(2)}{pm ? <span className={pm.strength === "miss" ? "neg" : pm.strength === "thin" ? "dim" : "pos"}> {fDelta(pm.delta)}</span> : null}</>],
+          ["Market", e.novig != null ? fPct(e.novig) : null],
+          ["Model", e.modelP != null ? <>{fPct(e.modelP)} <span className="dim">{e.fair}</span></> : null],
+          ["Edge", suppressed || e.edge == null ? null : fSigned(e.edge), tone(e.edge)],
+          sig ? ["Signal", sig === "strong" ? "Strong" : "Moderate", "pos"] : null,
+        ]} />}
     {open ? <tr className="detail"><td colSpan={n}><MathPanel r={e} bookLabel={bookLabel} onPlayer={onPlayer && !isLine ? () => onPlayer(e) : null} /></td></tr> : null}
   </>);
 });
@@ -129,6 +137,10 @@ function ThSort({ k, sort, onSort, r = false, c = false, className = "", title, 
   return <th className={cx(r && "r", c && "c", on && "sorted", className)} title={title} aria-sort={on ? (sort.d > 0 ? "ascending" : "descending") : "none"}><button type="button" onClick={() => onSort({ k, d: on ? -sort.d : -1 })}>{children}{on ? <span aria-hidden="true">{sort.d > 0 ? " ↑" : " ↓"}</span> : null}</button></th>;
 }
 
+// phones: "7/8 88%" for a split, or nothing when he has no games in it
+const rateText = (s) => (s && s.n ? `${s.hits}/${s.n} ${fPct(s.pct, 0)}` : null);
+// "BUF @ FLA"
+export const gameText = (g) => (g ? String(g).replace(/\s*@\s*/, " @ ") : null);
 const Rate = ({ s, tag = null }) => (s && s.n
   ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{tag ? <span className="dim" style={{ fontSize: 12 }}>{tag}</span> : null}<span className="num mid">{s.hits}/{s.n}</span><span className="rate-bar"><HBar value={s.pct} width={34} /></span><span className="num" style={{ minWidth: 34, textAlign: "right" }}>{fPct(s.pct, 0)}</span></span>
   : <span className="dim">{tag ? `${tag}: ` : ""}no games</span>);
@@ -139,9 +151,9 @@ export function TrendRow({ c, entry, sportId, cfg, tracked, onTrack, onUntrack =
   const pick = yn ? (c.side === "over" ? "Yes" : "No") : `${c.side === "over" ? "Over" : "Under"} ${c.line}`;
   const open = onLab ? () => onLab(c) : onPlayer ? () => onPlayer(c) : null;
   const at = c.atTarget == null ? null : yn ? (c.side === "over" ? "Yes" : "No") : `${c.side === "over" ? "o" : "u"}${Number(Number(c.atTarget).toFixed(1))}`;
-  return (
+  return (<>
     <tr>
-      <td>{open ? <button type="button" className="name trunc linkbtn" style={{ maxWidth: 180 }} title="Open his ladder in the Trend Lab" onClick={open}>{c.name}</button> : <span className="name">{c.name}</span>}<div className="show-s sub"><b>{pick}</b> {c.type}{c.oppRank != null ? <> · <span className={cx("nw", c.oppTier ? `opp-${c.oppTier}` : "")}>{c.opp} D {ordinal(c.oppRank)}</span></> : null}{c.goalie ? <> · <GoalieTag inline g={c.goalie} /></> : null}</div></td>
+      <td>{open ? <button type="button" className="name trunc linkbtn" style={{ maxWidth: 180 }} title="Open his ladder in the Trend Lab" onClick={open}>{c.name}</button> : <span className="name">{c.name}</span>}<div className="show-s sub"><b>{pick}</b> {c.type}{c.sourced !== "book" ? <span className="quiet"> · no book line</span> : null}</div></td>
       <td className="hide-s"><GameTag sport={sportId} game={c.game} /></td>
       <td className="pick hide-s">{open ? <button type="button" className="linkbtn" title="Open this ladder in the Trend Lab" onClick={open}><b>{pick}</b> <span className="mid">{c.type}</span></button> : <><b>{pick}</b> <span className="mid">{c.type}</span></>}{c.sourced !== "book" ? <> <span className="quiet" title="No book line pulled yet. This line is set from the player's own recent results.">no book line</span></> : null}</td>
       <td className="r num hide-s hide-m">{c.odds != null ? fOdds(c.odds) : "–"}</td>
@@ -154,5 +166,14 @@ export function TrendRow({ c, entry, sportId, cfg, tracked, onTrack, onUntrack =
       <td className={cx("r num hide-s", entry ? tone(entry.ev) : "dim")} style={{ fontWeight: 620 }}>{entry ? fSigned(entry.ev) : "–"}</td>
       <td className="r">{entry ? <TrackBtn compact tracked={tracked} onTrack={() => onTrack(entry)} onUntrack={onUntrack ? () => onUntrack(entry) : null} /> : null}</td>
     </tr>
-  );
+    <MStripRow cols={12} items={[
+          ["", gameText(c.game)],
+          ["Odds", c.odds != null ? fOdds(c.odds) : null],
+          ["Opp D", c.oppRank != null ? <>{ordinal(c.oppRank)}{c.goalie ? <> · <GoalieTag inline g={c.goalie} /></> : null}</> : null, c.oppTier ? `opp-${c.oppTier}` : ""],
+          [c.opp ? `Vs ${c.opp}` : "Vs opp", rateText(c.vsOpp)],
+          [c.isHome ? "Home" : "Away", rateText(c.homeAway)],
+          ["Model", entry ? fPct(entry.modelP) : null],
+          ["EV", entry ? fSigned(entry.ev) : null, entry ? tone(entry.ev) : ""],
+        ]} />
+  </>);
 }

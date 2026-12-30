@@ -120,47 +120,47 @@ export default function MyStats({ active = true }) {
               <div className="grid" style={{ alignContent: "start" }}>
                 {!one && !onlyParlays ? (
                   <Panel title="By sport" flush>
-                    <table className="tbl inset"><thead><tr><th>Sport</th><th className="r">Record</th><th className="r">Win rate</th><th className="r">Net</th><th className="r">Return</th></tr></thead>
+                    <div style={{ overflowX: "auto" }}><table className="tbl pin1 inset"><thead><tr><th>Sport</th><th className="r">Record</th><th className="r">Win rate</th><th className="r">Net</th><th className="r">Return</th></tr></thead>
                       <tbody>
                         {HUB_SPORTS.filter((s) => stats.bySport[s.id].overall.n > 0).map((s) => { const x = stats.bySport[s.id].overall; return <tr key={s.id}><td><SportTag sport={s.id} label={s.label} /></td><td className="r num">{record(x)}</td><td className="r num">{fPct(x.winPct)}</td><td className={cx("r num", tone(x.net))}>{fUnits(x.net)}</td><td className={cx("r num", tone(x.roi))}>{fSigned(x.roi)}</td></tr>; })}
                         {pStats.overall.n > 0 ? <tr><td className="mid">Parlays</td><td className="r num">{record(pStats.overall)}</td><td className="r num">{fPct(pStats.overall.winPct)}</td><td className={cx("r num", tone(pStats.overall.net))}>{fUnits(pStats.overall.net)}</td><td className={cx("r num", tone(pStats.overall.roi))}>{fSigned(pStats.overall.roi)}</td></tr> : null}
-                      </tbody></table>
+                      </tbody></table></div>
                   </Panel>
                 ) : null}
                 {!onlyParlays && bySource.length ? (
                   <Panel title="By source" sub="Where each bet came from. Line move: positive means you beat the close." flush>
-                    <table className="tbl inset"><thead><tr><th>Source</th><th className="r">Record</th><th className="r">Win rate</th><th className="r">Net</th><th className="r">Return</th><th className="r hide-s" title="Average implied-probability move from your price to the latest one (positive = you beat the close)">Line move</th></tr></thead>
+                    <div style={{ overflowX: "auto" }}><table className="tbl pin1 inset"><thead><tr><th>Source</th><th className="r">Record</th><th className="r">Win rate</th><th className="r">Net</th><th className="r">Return</th><th className="r" title="Average implied-probability move from your price to the latest one (positive = you beat the close)">Line move</th></tr></thead>
                       <tbody>{bySource.map((x) => (
                         <tr key={x.k} className={src === x.k ? "open" : ""}><td><button type="button" className="linkbtn" title={src === x.k ? "Show every source" : `Show only ${x.label} bets`} onClick={() => setSrc(src === x.k ? "all" : x.k)}>{x.label}</button></td>
                           <td className="r num">{record(x)}</td><td className="r num">{fPct(x.winPct)}</td><td className={cx("r num", tone(x.net))}>{fUnits(x.net)}</td><td className={cx("r num", tone(x.roi))}>{fSigned(x.roi)}</td>
-                          <td className={cx("r num hide-s", tone(x.move))} title={x.moveN ? `${x.moveN} bets with a later price` : "No later prices yet"}>{x.move != null ? fSigned(x.move, 1) : "–"}</td></tr>
-                      ))}</tbody></table>
+                          <td className={cx("r num", tone(x.move))} title={x.moveN ? `${x.moveN} bets with a later price` : "No later prices yet"}>{x.move != null ? fSigned(x.move, 1) : "–"}</td></tr>
+                      ))}</tbody></table></div>
                   </Panel>
                 ) : null}
                 {!onlyParlays ? (
                   <Panel title="By edge when you bet" sub="Are the bigger edges paying more?" flush>
-                    <table className="tbl inset"><thead><tr><th>Model edge</th><th className="r">Bets</th><th className="r">Win rate</th><th className="r">Net</th><th className="r">Return</th></tr></thead>
-                      <tbody>{byEdge.map((x) => <tr key={x.label}><td>{x.label}</td><td className="r num">{x.n}</td><td className="r num">{fPct(x.winPct)}</td><td className={cx("r num", tone(x.net))}>{x.n ? fUnits(x.net) : "–"}</td><td className={cx("r num", tone(x.roi))}>{fSigned(x.roi)}</td></tr>)}</tbody></table>
+                    <div style={{ overflowX: "auto" }}><table className="tbl pin1 inset"><thead><tr><th>Model edge</th><th className="r">Bets</th><th className="r">Win rate</th><th className="r">Net</th><th className="r">Return</th></tr></thead>
+                      <tbody>{byEdge.map((x) => <tr key={x.label}><td>{x.label}</td><td className="r num">{x.n}</td><td className="r num">{fPct(x.winPct)}</td><td className={cx("r num", tone(x.net))}>{x.n ? fUnits(x.net) : "–"}</td><td className={cx("r num", tone(x.roi))}>{fSigned(x.roi)}</td></tr>)}</tbody></table></div>
                   </Panel>
                 ) : null}
               </div>
             </div>
             <Panel title={onlyParlays ? "By leg count" : "By market"} sub="Click a column to sort" flush>
-              <table className="tbl inset">
+              <div style={{ overflowX: "auto" }}><table className="tbl pin1 inset">
                 <thead><tr>
-                  {!one && !onlyParlays ? <Th k="i" sort={msort} onSort={setMsort} className="hide-s">Sport</Th> : null}
-                  <Th k={one || onlyParlays ? "i" : "type"} sort={msort} onSort={setMsort}>{onlyParlays ? "Parlay" : "Market"}</Th><Th k="n" sort={msort} onSort={setMsort} r>Bets</Th><th className="r hide-s">Record</th>
-                  <Th k="winPct" sort={msort} onSort={setMsort} r>Win rate</Th><Th k="net" sort={msort} onSort={setMsort} r>Net</Th><Th k="roi" sort={msort} onSort={setMsort} r>Return</Th><Th k="flatNet" sort={msort} onSort={setMsort} r className="hide-s" title="The same bets at a flat 1 unit each">Flat 1u</Th>
+                  {!one && !onlyParlays ? <Th k="i" sort={msort} onSort={setMsort}>Sport</Th> : null}
+                  <Th k={one || onlyParlays ? "i" : "type"} sort={msort} onSort={setMsort}>{onlyParlays ? "Parlay" : "Market"}</Th><Th k="n" sort={msort} onSort={setMsort} r>Bets</Th><th className="r">Record</th>
+                  <Th k="winPct" sort={msort} onSort={setMsort} r>Win rate</Th><Th k="net" sort={msort} onSort={setMsort} r>Net</Th><Th k="roi" sort={msort} onSort={setMsort} r>Return</Th><Th k="flatNet" sort={msort} onSort={setMsort} r title="The same bets at a flat 1 unit each">Flat 1u</Th>
                 </tr></thead>
                 <tbody>{marketRows.slice().sort(cmp(msort.k, msort.d)).map((x) => (
                   <tr key={x.key}>
-                    {!one && !onlyParlays ? <td className="hide-s">{groupName(x.group)}</td> : null}
-                    <td><span className="name">{x.type}</span>{!one && !onlyParlays ? <div className="show-s sub">{groupName(x.group)}</div> : null}</td><td className="r num">{x.n}</td><td className="r num mid hide-s">{record(x)}</td>
+                    {!one && !onlyParlays ? <td>{groupName(x.group)}</td> : null}
+                    <td><span className="name">{x.type}</span></td><td className="r num">{x.n}</td><td className="r num mid">{record(x)}</td>
                     <td className="r"><span className="row" style={{ justifyContent: "flex-end" }}><HBar value={x.winPct ?? 0} width={64} /><span className="num" style={{ minWidth: 44, textAlign: "right" }}>{fPct(x.winPct)}</span></span></td>
-                    <td className={cx("r num", tone(x.net))}>{fUnits(x.net)}</td><td className={cx("r num", tone(x.roi))}>{fSigned(x.roi)}</td><td className={cx("r num hide-s", tone(x.flatNet))}>{fUnits(x.flatNet)}</td>
+                    <td className={cx("r num", tone(x.net))}>{fUnits(x.net)}</td><td className={cx("r num", tone(x.roi))}>{fSigned(x.roi)}</td><td className={cx("r num", tone(x.flatNet))}>{fUnits(x.flatNet)}</td>
                   </tr>
                 ))}</tbody>
-              </table>
+              </table></div>
             </Panel>
             <p className="note" style={{ maxWidth: 860 }}>Net and return use each bet's unit stake. The flat 1 unit figures show what the same bets return at a flat stake, so you can see whether sizing your bets is helping. Trust the comparison over many bets, not a handful.</p>
           </>)}

@@ -7,13 +7,14 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Download, HardDriveDownload, HardDriveUpload, ListFilter, RefreshCw, Trash2, X } from "lucide-react";
 import { projMeta } from "../core/ui";
 import { EMPTY_BET_FILTERS, betFacets, betFiltersActive, betsBackupJson, betsCsv, betStats, downloadText, fetchOpenBetResults, filterSortBets, gradeOpenBets, mergeRestored, newFromBackup, refreshBetLines } from "../core/bets";
+import { gameText } from "../core/cards";
 import { HUB_SPORT, HUB_SPORTS } from "./sports";
 import { getParlays, parlayDate, parlaysCsv, setParlays, syncParlayResults, useParlays } from "../parlay/store";
 import { TrackedParlay } from "../parlay/ParlayCard";
 import { scopedBets, setSportBets, useHubBets } from "./useHubBets";
 import { BET_SEG, HubTop, betNet, combinedStats, isSettled } from "./common";
 import { setLiveCredits } from "../core/live";
-import { Badge, Banner, Btn, Empty, Expander, Field, GameTag, MultiPick, Pop, SearchField, Seg, Select, SportIcon, StatusBadge, Switch, TextIn, confirmDialog, cx, fDay, fDelta, fOdds, fPct, fSigned, fUnits, pickLabel, toast, todayYmd, tone } from "../ui/kit";
+import { Badge, Banner, Btn, Empty, Expander, Field, GameTag, MultiPick, Pop, SearchField, Seg, Select, SportIcon, StatusBadge, Switch, TextIn, confirmDialog, cx, fDay, fDelta, fOdds, fPct, fSigned, fUnits, pickLabel, toast, todayYmd, tone, MStripRow } from "../ui/kit";
 
 const BOOK_LABELS = Object.assign({}, ...HUB_SPORTS.map((s) => s.sport.config.BOOK_LABELS), { manual: "Manual" });
 const matchesQuery = (b, q) => HUB_SPORT[b._sport].sport.config.matchesQuery(b, q);
@@ -47,7 +48,7 @@ const BetRow = React.memo(function BetRow({ b, showSport, checked, onCheck, onOd
   const pm = !isLine && !yn && b.proj != null ? projMeta(b.proj, b.line, b.side) : null;
   const net = b.status === "won" || b.status === "lost" ? betNet(b) : null;
   const checkedAt = b.oddsCheckedAt ? `Checked ${new Date(b.oddsCheckedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : undefined;
-  return (
+  return (<>
     <tr>
       <td><input type="checkbox" className="check" aria-label={`Select ${b.name}`} checked={checked} onChange={(e) => onCheck(b, e.target.checked)} /></td>
       <td>{showSport ? <span className="mid hide-s" style={{ display: "inline-block", verticalAlign: "-3px", marginRight: 8 }} title={HUB_SPORT[b._sport].label}><SportIcon sport={b._sport} size={15} /></span> : null}{isLine ? <span className="dim">Game line</span> : <span className="name trunc" style={{ maxWidth: 138, display: "inline-block", verticalAlign: "bottom" }}>{b.name}</span>}{b.live ? <> <Badge kind="live" title="Placed while the game was in progress">Live</Badge></> : null}{b.source === "trend" ? <> <Badge kind="accent" title={`Trend Lab pick: ${b.trendNote || ""}${b.priceSrc === "alt" ? ". Priced from the DK alt pull." : b.priceSrc === "typed" ? ". Price typed in." : ""}`}>Trend</Badge></> : null}<div className="show-s sub"><b>{pick}</b> {b.type}</div></td>
@@ -66,7 +67,17 @@ const BetRow = React.memo(function BetRow({ b, showSport, checked, onCheck, onOd
       <td className={cx("r num hide-s", tone(net))}>{net == null ? <span className="dim">{"–"}</span> : fUnits(net)}</td>
       <td className="r hide-s"><Btn sm icon kind="ghost" aria-label={`Remove ${b.name}`} title="Remove this bet" onClick={() => onRemove(b)}><X /></Btn></td>
     </tr>
-  );
+    {/* phones: the columns that don't fit, with units still editable (2026-12-30) */}
+    <MStripRow cols={14} lead={1} items={[
+      ["", gameText(b.game)],
+      ["Proj", b.proj != null ? <>{yn ? fPct(b.proj) : Number(b.proj).toFixed(2)}{pm ? <span className={pm.strength === "miss" ? "neg" : pm.strength === "thin" ? "dim" : "pos"}> {fDelta(pm.delta)}</span> : null}</> : null],
+      ["Units", <input key="u" className="cell num mcell" aria-label="Units" inputMode="decimal" value={b.units} onChange={(e) => onUnits(b, e.target.value)} />],
+      ["Model", b.modelP != null ? fPct(b.modelP) : "Manual"],
+      ["Edge", b.modelP != null ? fSigned(b.edge) : null, tone(b.edge)],
+      ["EV", b.modelP != null ? fSigned(b.ev) : null, tone(b.ev)],
+      [b.closing ? "Close" : "Now", b.currentOdds != null ? <>{fOdds(b.currentOdds)}{b.clv != null ? <span className={tone(b.clv)}> {fDelta(b.clv * 100, 1)}</span> : null}</> : b.lineMissing ? "No line" : null, b.lineMissing && b.currentOdds == null ? "warn" : ""],
+    ]} />
+  </>);
 });
 
 export default function MyBets({ active = true }) {

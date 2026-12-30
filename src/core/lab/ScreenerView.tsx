@@ -4,8 +4,8 @@
    alt pull or typed in the Lab) can be tracked or sent to the Picks optimizer from here. */
 import React, { useMemo, useState } from "react";
 import { BookmarkPlus, Check, ChevronDown, ChevronUp, FlaskConical, Pencil, Sparkles, X } from "lucide-react";
-import { Btn, Field, GameTag, MultiPick, Pop, Seg, Select, Switch, TextIn, Th, cx, fOdds, fPct, fSigned, readLS, tone, writeLS } from "../../ui/kit";
-import { TrackBtn } from "../cards";
+import { Btn, Field, GameTag, MStripRow, MultiPick, Pop, Seg, Select, SortPicker, Switch, TextIn, Th, cx, fOdds, fPct, fSigned, readLS, tone, writeLS } from "../../ui/kit";
+import { TrackBtn, gameText } from "../cards";
 import { BUILT_IN_RULES, DEFAULT_RULE, describeRule, screen } from "./screener";
 import type { ScreenDefense, ScreenRule, ScreenRow, ScreenSubject } from "./screener";
 import { OPP_TIERS, ordinal } from "./dvp";
@@ -82,6 +82,8 @@ export function ScreenerView({ sportId, markets, timeLabel, hasDefense, subjects
           </>)}
         </Pop>
         <Btn on={editing} onClick={() => setEditing((e) => !e)}><Pencil />Edit rule{editing ? <ChevronUp /> : <ChevronDown />}</Btn>
+        {/* phones can't tap column headers to sort (2026-12-30) */}
+        <span className="show-s"><SortPicker sort={sort} onSort={setSort} fields={[["real", "Realistic"], ["rate", "Hit rate"], ["edge", "Edge"], ["odds", "Price"], ...(hasDefense ? [["oppSoft", "Opp D softness"]] : []), ...(find ? [["cushion", "Vs book"]] : []), ["name", "Player"]]} /></span>
         <span className="grow" />
         <span className="note">{loadedGames < totalGames ? `${loadedGames} of ${totalGames} games loaded` : `${totalGames} games`}{`, ${rows.length.toLocaleString()} line${rows.length === 1 ? "" : "s"}`}</span>
         {onLoadAll && loadedGames < totalGames ? <Btn sm disabled={loadingAll} onClick={onLoadAll}>{loadingAll ? "Loading…" : "Load the rest"}</Btn> : null}
@@ -125,9 +127,9 @@ export function ScreenerView({ sportId, markets, timeLabel, hasDefense, subjects
             <tbody>{sorted.slice(0, 400).map((r) => {
               const e = entryOf(r), tracked = e ? trackedKeys.has(e.id) : false;
               return (
-                <tr key={r.key}>
+                <React.Fragment key={r.key}><tr>
                   <td><button type="button" className="name trunc linkbtn" style={{ maxWidth: 180 }} onClick={() => onOpenLab(r, rule)} title="Open his ladder in the Trend Lab with this rule's sample">{r.name}</button>
-                    <div className="show-s sub"><b>{sideWord(r)}</b> {r.market}{r.oppRank != null ? <> · <span className={cx("nw", r.oppTier ? `opp-${r.oppTier}` : "")}>{r.opp} D {ordinal(r.oppRank)}</span></> : null}{r.goalie ? <> · <GoalieTag inline g={r.goalie} /></> : null}{r.odds != null ? <> · <span className="nw"><span className="num">{fOdds(r.odds)}</span>{r.edge != null ? <> <span className={cx("num", tone(r.edge))}>{fSigned(r.edge)}</span></> : null}</span></> : null}</div></td>
+                    <div className="show-s sub"><b>{sideWord(r)}</b> {r.market}</div></td>
                   <td className="hide-s hide-t"><GameTag sport={sportId} game={r.game} /></td>
                   <td className="pick hide-s"><b>{sideWord(r)}</b> <span className="mid">{r.market}</span></td>
                   <td className="r num"><span className="mid">{r.hits}/{r.n}</span> {fPct(r.rate, 0)}</td>
@@ -143,6 +145,15 @@ export function ScreenerView({ sportId, markets, timeLabel, hasDefense, subjects
                     {e ? <TrackBtn compact tracked={tracked} onTrack={() => onTrack(e, note(r))} onUntrack={() => onUntrack(e)} /> : null}
                   </span></td>
                 </tr>
+                {/* phones: the columns that don't fit (2026-12-30) */}
+                <MStripRow cols={12} items={[
+                  ["", gameText(r.game)],
+                  ["Book", r.bookLine != null ? (yesNo(r.market) ? "Yes" : lineStr(r.bookLine)) : null],
+                  find ? ["Vs book", r.cushion != null ? `${r.cushion > 0 ? "+" : ""}${Number(r.cushion.toFixed(1))}` : null, r.cushion > 0 ? "pos" : r.cushion < 0 ? "neg" : ""] : null,
+                  hasDefense ? ["Opp D", r.oppRank != null ? <>{ordinal(r.oppRank)}{r.goalie ? <> · <GoalieTag inline g={r.goalie} /></> : null}</> : null, r.oppTier ? `opp-${r.oppTier}` : ""] : null,
+                  ["Price", r.odds != null ? <>{fOdds(r.odds)}{r.price && SRC[r.price.src || ""] ? <span className="mk"> {SRC[r.price.src || ""]}</span> : null}</> : null],
+                  ["Edge", r.edge != null ? fSigned(r.edge) : null, r.edge != null ? tone(r.edge) : ""],
+                ]} /></React.Fragment>
               );
             })}</tbody>
           </table>

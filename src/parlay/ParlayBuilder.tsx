@@ -15,7 +15,7 @@ import { HubTop } from "../hub/common";
 import { DEFAULT_BUILD, EMPTY_POOL_FILTERS, RANK_BY, boardLogLegs, buildParlays, combineLegs, dedupeLegs, filterPool, myBetLegs, started } from "./model";
 import { legSetKey, syncParlayResults, trackParlay, useParlays } from "./store";
 import { LegRow, ParlayNumbers, legPick } from "./ParlayCard";
-import { Badge, Btn, Empty, Field, MultiPick, Pop, SearchField, Seg, Select, SportIcon, Stat, Switch, TextIn, cx, fDay, fNum, fOdds, fPct, fSigned, toast, tone } from "../ui/kit";
+import { Badge, Btn, Empty, Field, MultiPick, Pop, SearchField, Seg, Select, SportIcon, Stat, Switch, TextIn, cx, fDay, fNum, fOdds, fPct, fSigned, toast, tone, MStripRow } from "../ui/kit";
 
 const SPORT_LABELS = Object.fromEntries(HUB_SPORTS.map((s) => [s.id, s.label]));
 const kickLabel = (l) => {
@@ -143,7 +143,7 @@ export default function ParlayBuilder({ active = true, navigate = null }) {
             <table className="tbl dense">
               <thead><tr><th style={{ width: 96 }} title="Add to the slip, pin into every auto-built parlay, or exclude from the pool">Slip, pin, skip</th><th>Leg</th><th className="hide-s">Pick</th><th className="hide-s hide-m">Game</th><th className="hide-s">Starts</th><th className="r">Odds</th><th className="r hide-s">Model</th><th className="r" title="Expected return per unit. Hover a value for the edge.">EV</th></tr></thead>
               <tbody>{pool.slice(0, 300).map((l) => { const on = slip.has(l.poolId), pin = pinned.has(l.poolId); return (
-                <tr key={l.poolId} className={on ? "open" : ""}>
+                <React.Fragment key={l.poolId}><tr className={on ? "open" : ""}>
                   <td style={{ whiteSpace: "nowrap" }}>
                     <Btn sm icon on={on} kind={on ? "" : "ghost"} aria-label={on ? "Remove from the slip" : "Add to the slip"} title={on ? "Remove from the slip" : "Add to the slip"} onClick={() => toggleMap(setSlip, l)}>{on ? <Check /> : <Plus />}</Btn>
                     <Btn sm icon on={pin} kind={pin ? "" : "ghost"} aria-label={pin ? "Unpin" : "Pin into every auto-built parlay"} title={pin ? "Pinned into every auto-built parlay. Click to unpin." : "Pin into every auto-built parlay"} onClick={() => toggleMap(setPinned, l)}><Pin /></Btn>
@@ -153,7 +153,15 @@ export default function ParlayBuilder({ active = true, navigate = null }) {
                   <td className="pick hide-s"><span className="trunc" style={{ maxWidth: 156, display: "inline-block", verticalAlign: "bottom" }}><b>{legPick(l)}</b> <span className="mid">{l.type}</span></span></td>
                   <td className="mid hide-s hide-m">{String(l.game).replace("@", " at ")}</td><td className="num mid hide-s" title={l.loggedAt ? `Logged ${new Date(l.loggedAt).toLocaleString()}` : undefined}>{kickLabel(l)}</td>
                   <td className="r num">{fOdds(l.odds)}</td><td className="r num hide-s">{fPct(l.modelP)}</td><td className={cx("r num", tone(l.ev))} style={{ fontWeight: 620 }} title={`Edge ${fSigned(l.edge)}`}>{fSigned(l.ev)}</td>
-                </tr>); })}</tbody>
+                </tr>
+                {/* phones: the columns that don't fit, and the exclude button (2026-12-30) */}
+                <MStripRow cols={8} lead={1} items={[
+                  ["", String(l.game).replace("@", " @ ")],
+                  ["Starts", kickLabel(l)],
+                  ["Model", l.modelP != null ? fPct(l.modelP) : null],
+                  ["Edge", l.edge != null ? fSigned(l.edge) : null, tone(l.edge)],
+                  ["", <button key="x" type="button" className="linkbtn" onClick={() => exclude(l)}>Skip this leg</button>],
+                ]} /></React.Fragment>); })}</tbody>
             </table>
           )}
           {pool.length > 300 ? <div className="note" style={{ padding: 14, textAlign: "center" }}>Showing the first 300 of {pool.length.toLocaleString()}. Narrow the filters to see the rest. Auto-build uses the whole pool.</div> : null}

@@ -175,13 +175,13 @@ export function PlayerAnalysis({ view, profile, spot, detail, projections, board
         {!hasSlate ? <Empty title="No matchup on this date">Change the date to see same-day projections.</Empty>
           : !slateReady ? <div className="note" style={{ padding: 14 }}>Loading matchup detail.</div>
           : (
-            <table className="tbl inset">
-              <thead><tr><th>Market</th><th className="r">Line</th><th className="r">Projection</th><th className="r hide-s">Against the line</th><th className="r">Over</th><th className="r hide-s">Fair</th><th className="r">Under</th><th className="r hide-s">Fair</th></tr></thead>
+            <div style={{ overflowX: "auto" }}><table className="tbl inset pin1">
+              <thead><tr><th>Market</th><th className="r">Line</th><th className="r">Projection</th><th className="r">Against the line</th><th className="r">Over</th><th className="r">Fair</th><th className="r">Under</th><th className="r">Fair</th></tr></thead>
               <tbody>{projections.map((r) => { const pm = projMeta(r.proj, r.line, "over"); return (
                 <tr key={r.type}><td className="name">{r.type}</td><td className="r num mid">{r.line}</td><td className="r num">{r.proj != null ? r.proj.toFixed(2) : "–"}</td>
-                  <td className={cx("r num hide-s", pm ? (pm.delta < 0 ? "neg" : "pos") : "dim")}>{pm ? fDelta(pm.delta) : "–"}</td>
-                  <td className="r num">{pct(r.overP)}</td><td className="r num dim hide-s">{r.overFair}</td><td className="r num">{pct(r.underP)}</td><td className="r num dim hide-s">{r.underFair}</td></tr>); })}</tbody>
-            </table>
+                  <td className={cx("r num", pm ? (pm.delta < 0 ? "neg" : "pos") : "dim")}>{pm ? fDelta(pm.delta) : "–"}</td>
+                  <td className="r num">{pct(r.overP)}</td><td className="r num dim">{r.overFair}</td><td className="r num">{pct(r.underP)}</td><td className="r num dim">{r.underFair}</td></tr>); })}</tbody>
+            </table></div>
           )}
       </Panel>
 

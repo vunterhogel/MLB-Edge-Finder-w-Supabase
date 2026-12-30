@@ -9,10 +9,11 @@ import { fetchOpenBetResults, gradeOpenBets } from "../core/bets";
 import { betFromEntry, getBoard, getCredits, getSlate, setSlate, useLive } from "../core/live";
 import { settleBoardLog } from "../core/boardlog";
 import { getParlays, syncParlayResults, useParlays } from "../parlay/store";
+import { gameText } from "../core/cards";
 import { HUB_SPORT, HUB_SPORTS } from "./sports";
 import { setSportBets, useHubBets } from "./useHubBets";
 import { HubTop, betNet, betUnits, dailySeries, isSettled } from "./common";
-import { Badge, Banner, Btn, Empty, Panel, SportIcon, SportTag, Stat, cx, fDay, fNum, fOdds, fPct, fSigned, fTime, fUnits, pickLabel, toast, todayYmd, tone } from "../ui/kit";
+import { Badge, Banner, Btn, Empty, Panel, SportIcon, SportTag, Stat, cx, fDay, fNum, fOdds, fPct, fSigned, fTime, fUnits, pickLabel, toast, todayYmd, tone, MStripRow } from "../ui/kit";
 import { Spark } from "../ui/charts";
 
 const dayOffset = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -141,8 +142,8 @@ export default function Today({ active = true, navigate }) {
         <div className="grid g-3-2">
           <div className="grid" style={{ alignContent: "start" }}>
             <Panel title="Today's slates" sub={fDay(today)} flush>
-              <table className="tbl inset">
-                <thead><tr><th>Sport</th><th className="r">Games</th><th className="hide-s">Next start</th><th className="r">Odds pulled</th><th className="r hide-s">+EV on the board</th><th className="r">Tracked</th><th /></tr></thead>
+              <div style={{ overflowX: "auto" }}><table className="tbl pin1 inset">
+                <thead><tr><th>Sport</th><th className="r">Games</th><th>Next start</th><th className="r">Odds pulled</th><th className="r">+EV on the board</th><th className="r">Tracked</th><th /></tr></thead>
                 <tbody>{slates.map(({ s, games, board }) => {
                   const g = games || [], live = g.filter((x) => x.status === "LIVE").length, next = g.filter((x) => !started(x)).sort((a, b) => String(a.gameTimeIso || "").localeCompare(String(b.gameTimeIso || "")))[0];
                   const up = g.filter((x) => x.status !== "FINAL" && !x.manual).length, pulled = g.filter((x) => (board[x.pk] || []).length).length;
@@ -151,24 +152,25 @@ export default function Today({ active = true, navigate }) {
                     <tr key={s.id} style={{ cursor: "pointer" }} onClick={() => navigate(s.id, "slate")}>
                       <td><span className="row name" style={{ gap: 8 }}><span className="mid" style={{ display: "inline-grid" }}><SportIcon sport={s.id} /></span>{s.label}{live ? <Badge kind="live"><span className="dot" />{live} live</Badge> : null}</span></td>
                       <td className="r num">{games ? g.length : loadErr[s.id] ? <span className="warn" title={loadErr[s.id]}>Not loaded</span> : <span className="dim">Loading</span>}</td>
-                      <td className="hide-s mid">{!games ? "" : !g.length ? "No games today" : next ? `${next.away} at ${next.home}, ${next.time}` : "All started"}</td>
-                      <td className="r num">{games && g.length ? `${pulled} of ${Math.max(up, pulled)}` : ""}</td><td className="r num hide-s">{ev || ""}</td>
+                      <td className="mid">{!games ? "" : !g.length ? "No games today" : next ? `${next.away} at ${next.home}, ${next.time}` : "All started"}</td>
+                      <td className="r num">{games && g.length ? `${pulled} of ${Math.max(up, pulled)}` : ""}</td><td className="r num">{ev || ""}</td>
                       <td className="r num">{all[s.id].filter((b) => b.date === today).length || ""}</td><td className="r"><ArrowRight size={15} className="dim" /></td>
                     </tr>
                   );
                 })}</tbody>
-              </table>
+              </table></div>
             </Panel>
             <Panel title="Best plays on the board" sub="Highest expected return across every sport: model at 50% or better, one side per market" flush>
               {best.length ? (
                 <table className="tbl inset">
                   <thead><tr><th><span className="sr">Sport</span></th><th>Player</th><th className="hide-s">Pick</th><th className="r">Odds</th><th className="r hide-s">Model</th><th className="r">EV</th><th /></tr></thead>
                   <tbody>{best.map(({ e, id }) => { const on = trackedKeys[id].has(e.id); return (
-                    <tr key={`${id}:${e.id}`}>
+                    <React.Fragment key={`${id}:${e.id}`}><tr>
                       <td><SportTag icon sport={id} label={HUB_SPORT[id].label} /></td><td><span className="name">{e.name}</span><div className="show-s sub"><b>{pickLabel(e, HUB_SPORT[id].rowCfg)}</b> {e.type}</div></td><td className="pick hide-s"><b>{pickLabel(e, HUB_SPORT[id].rowCfg)}</b> <span className="mid">{e.type}</span></td>
                       <td className="r num">{fOdds(e.odds)}</td><td className="r num hide-s">{fPct(e.modelP)}</td><td className={cx("r num", tone(e.ev))} style={{ fontWeight: 620 }}>{fSigned(e.ev)}</td>
                       <td className="r">{on ? <Btn sm icon on aria-label="Tracked" title="Tracked. Click to remove it from My bets." onClick={() => untrack(id, e)}><Check /></Btn> : <Btn sm icon aria-label="Track this play" title="Track this play" onClick={() => track(id, e)}><Plus /></Btn>}</td>
-                    </tr>); })}</tbody>
+                    </tr>
+                    <MStripRow cols={7} lead={1} items={[["", gameText(e.game)], ["Model", e.modelP != null ? fPct(e.modelP) : null]]} /></React.Fragment>); })}</tbody>
                 </table>
               ) : <Empty title="No odds pulled today">Pull odds on a sport's Slate and the best plays across every sport show up here.</Empty>}
             </Panel>

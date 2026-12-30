@@ -241,6 +241,26 @@ export function Th({ k, sort, onSort, r = false, c = false, children, className 
 }
 export const Expander = ({ open, onClick, label }) => <button type="button" className="exp" aria-expanded={open} aria-label={label} title={label} onClick={onClick}><ChevronRight style={open ? { transform: "rotate(90deg)" } : undefined} /></button>;
 /* Edge as a number plus a diverging bar: the market is the centre tick, the bar runs toward the model. */
+/* Phones (2026-12-30): a list row's columns that don't fit become a strip of small labeled chips under the name, so
+   everything the desktop table shows is still there. items: [label, value, className?]; empty values are left out. */
+export function MStrip({ items }) {
+  const xs = items.filter((x) => x && x[1] != null && x[1] !== "" && x[1] !== false);
+  return xs.length ? <div className="mstrip">{xs.map(([k, v, cls], i) => <span key={i} className={cx("mchip", cls)}>{k ? <span className="mk">{k}</span> : null}{v}</span>)}</div> : null;
+}
+/* the same strip as its own full-width table row under the row it belongs to (phones only) */
+export function MStripRow({ cols, items, lead = 0 }) {
+  const xs = items.filter((x) => x && x[1] != null && x[1] !== "" && x[1] !== false);
+  return xs.length ? <tr className="mstrip-row">{lead ? <td colSpan={lead} /> : null}<td colSpan={cols - lead}><MStrip items={xs} /></td></tr> : null;
+}
+/* Phones: column headers can't be tapped to sort, so each list's Filters sheet gets this. fields: [key, label] */
+export function SortPicker({ sort, onSort, fields, label = "Sort by" }) {
+  return (
+    <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+      <Select sm label={label} value={sort.k} onChange={(k) => onSort({ k, d: sort.k === k ? sort.d : -1 })} options={fields.some(([k]) => k === sort.k) ? fields : [[sort.k, "Sorted by a column"], ...fields]} />
+      <Btn sm icon kind="ghost" aria-label={sort.d > 0 ? "Low to high. Tap for high to low." : "High to low. Tap for low to high."} title={sort.d > 0 ? "Low to high" : "High to low"} onClick={() => onSort({ k: sort.k, d: -sort.d })}>{sort.d > 0 ? <ArrowUp /> : <ArrowDown />}</Btn>
+    </span>
+  );
+}
 export function Edge({ value, scale = 0.12, digits = 1 }) {
   const w = Math.min(50, (Math.abs(value || 0) / scale) * 50);
   return (

@@ -24,7 +24,7 @@ import { getBets, setBets, useBets } from "./betStore";
 import { linePatchesFromOdds } from "./bets";
 import { betFromEntry, clearBoard, getBoard, peekPullRequest, saveBoard, setLiveCredits, setSlate, takePullRequest } from "./live";
 import { clearBoardLog as wipeBoardLog, downloadBoardLogCsv, downloadSnapshotsCsv, settleBoardLog as gradeBoardLog } from "./boardlog";
-import { Badge, Banner, Btn, Empty, Expander, Field, MenuBtn, Panel, Pop, SearchField, Seg, Select, SubNav, Switch, Team, TextIn, Th, confirmDialog, cx, fOdds, fPct, fSigned, fTime, readLS, toast, writeLS } from "../ui/kit";
+import { Badge, Banner, Btn, Empty, Expander, Field, MenuBtn, Panel, Pop, SearchField, Seg, Select, SortPicker, SubNav, Switch, Team, TextIn, Th, confirmDialog, cx, fOdds, fPct, fSigned, fTime, readLS, toast, writeLS } from "../ui/kit";
 
 /* SportApp: the shared Edge Finder shell (Slate / Board / Trends / Players / Model).
    Tracked bets and their stats live in the hub (src/hub); this page tracks into the same shared store.
@@ -945,6 +945,8 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   </>);
   const gamesReady = games.filter((g) => detail[g.pk] && detail[g.pk].ready).length;
   const trendMore = (trendMinHit !== "" ? 1 : 0) + (trendSourceFilter !== "all" ? 1 : 0);
+  // a phone's Filters button also holds the market, game and side
+  const trendPhoneMore = trendMore + (trendCatFilter !== "all" ? 1 : 0) + (trendGameFilter !== "all" ? 1 : 0) + (trendSideFilter !== "all" ? 1 : 0);
   let budget = shown;
   return (
     <>
@@ -966,9 +968,11 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
           {date !== todayStr() ? <Btn sm onClick={() => setDate(todayStr())}>Today</Btn> : null}
         </div>
         <span className="hide-s"><Select label="Sportsbook" value={book} onChange={setBook} options={BOOKS.map((b) => [b.key, b.label])} /></span>
-        <span className="hide-s">
+        <span>
           <Pop right width={380} button={(o, t) => <Btn icon on={o || overrideCount > 0} onClick={t} aria-label="More options" title={meta.overrideTitle}><MoreHorizontal /></Btn>}>
             {(close) => (<>
+              {/* on a phone the sportsbook picker lives in here (2026-12-30) */}
+              <div className="show-s"><label className="frow" style={{ gridTemplateColumns: "1fr 170px", marginBottom: 10 }}><span>Sportsbook</span><Select sm label="Sportsbook" value={book} onChange={setBook} options={BOOKS.map((b) => [b.key, b.label])} /></label></div>
               <div className="h2">Per-market books{overrideCount ? ` (${overrideCount})` : ""}</div>
               <p className="note">Sources one market's odds from another book, but only when {BOOK_LABELS[book]} does not carry that market for the game. It costs no extra credits: both books come back in one pull.</p>
               <div style={{ maxHeight: 300, overflow: "auto", display: "grid", gap: 6 }}>
@@ -999,6 +1003,7 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
             <span className="mid">{loading && !games.length ? "Loading the schedule" : `${games.length} game${games.length === 1 ? "" : "s"}${liveCount ? `, ${liveCount} live` : ""}. Odds pulled for ${pulledCount}.`}</span>
             {autoNote ? <span className="note hide-s" title="Odds are pulled automatically about 3 hours and 30 minutes before each game, and priced here with no credits spent">Auto pull {clock(autoNote.at)}: {autoNote.games} game{autoNote.games === 1 ? "" : "s"} updated</span> : <span className="note hide-s" title="Odds are pulled automatically about 3 hours and 30 minutes before each game, and priced here with no credits spent">Auto pulls: 3 h and 30 min before each game</span>}
             <span className="grow" />
+            <span className="note num show-s" style={{ width: "100%" }}>Credits {credits != null ? credits.toLocaleString() : "–"}{autoNote ? ` · auto pull ${clock(autoNote.at)}` : ""}</span>
             <span className="note num hide-s">Odds credits <b className={credits != null && credits < 1000 ? "warn" : ""} style={{ fontWeight: 620, color: credits != null && credits < 1000 ? undefined : "var(--ink)" }}>{credits != null ? credits.toLocaleString() : "–"}</b>{stamp ? `, schedule loaded ${stamp.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}</span>
             <Btn disabled={!unpulled.length || !!pullingAll || oddsLoading != null} onClick={askPullAll}><Download />{pullingAll ? `Pulling ${pullingAll.done} of ${pullingAll.total}` : unpulled.length ? `Pull odds for all ${unpulled.length}` : "All games pulled"}</Btn>
           </div>
@@ -1027,6 +1032,11 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
                         : <Btn kind="primary" disabled={busy || !!pullingAll} onClick={() => getOdds(g)}><Download />{busy ? "Pulling" : "Pull odds"}</Btn>}
                     </div>
                     <Expander open={isOpen} label={isOpen ? "Hide lineups" : "Show lineups"} onClick={(e) => { e.stopPropagation(); expand(g); }} />
+                    {/* phones: the status, venue line and tracked count the desktop row shows (2026-12-30) */}
+                    <div className="show-s game-sub note">
+                      {[sport.game.statusLabel ? (sport.game.statusLabel(g) || {}).t : null, g.manual ? "Added by hand" : sport.game.subtitle(g)].filter(Boolean).join(" · ")}
+                      {trackedByGame[g.pk] ? <> · <span className="accent-text">{trackedByGame[g.pk]} tracked</span></> : null}
+                    </div>
                   </div>
                   {isOpen ? (
                     <div className="game-detail">
@@ -1179,12 +1189,20 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
           trendsView === "defense" && sport.dvp ? <DvpView src={dvp} loading={dvpLoading || !dvpSrc} modeKey={dvpSeason ? dvpSeason.mode.key : dvpMode} onMode={setDvpMode} todayTeams={Object.fromEntries(games.flatMap((g) => [[g.home, `vs ${g.away}`], [g.away, `at ${g.home}`]]))} todayGoalies={todayGoalies} /> : <>
           <div className="bar">
             <SearchField value={trendSearch} onChange={setTrendSearch} placeholder="Search player or team" />
-            <Select label="Market" value={trendCatFilter} onChange={setTrendCatFilter} options={[["all", "All markets"], ...TREND_PROPS.map((t) => [t, t])]} />
-            <Select label="Game" value={trendGameFilter} onChange={setTrendGameFilter} options={[["all", "All games"], ...trendGames.map((g) => [g.pk, g.label.replace("@", " at ")])]} />
+            <span className="hide-s"><Select label="Market" value={trendCatFilter} onChange={setTrendCatFilter} options={[["all", "All markets"], ...TREND_PROPS.map((t) => [t, t])]} /></span>
+            <span className="hide-s"><Select label="Game" value={trendGameFilter} onChange={setTrendGameFilter} options={[["all", "All games"], ...trendGames.map((g) => [g.pk, g.label.replace("@", " at ")])]} /></span>
             <span className="hide-s"><Seg label="Side" value={trendSideFilter} onChange={setTrendSideFilter} options={[["all", "Both"], ["over", "Over"], ["under", "Under"]]} /></span>
             <span className="label hide-s">Sample</span>
             <span className="hide-s"><Seg label="Sample size" value={trendRecentN} onChange={setTrendRecentN} options={[5, 8, 10, 15, 20].map((n) => [n, `Last ${n}`])} /></span>
-            <Pop width={320} button={(o, t) => <Btn on={o || trendMore > 0} onClick={t}><ListFilter />Filters{trendMore ? ` (${trendMore})` : ""}</Btn>}>
+            <Pop width={320} button={(o, t) => <Btn on={o || trendMore > 0 || trendPhoneMore > 0} onClick={t}><ListFilter />Filters<span className="hide-s">{trendMore ? ` (${trendMore})` : ""}</span><span className="show-si">{trendPhoneMore ? ` (${trendPhoneMore})` : ""}</span></Btn>}>
+              {/* on a phone the toolbar's market, game, side and sample move in here, with a sort (2026-12-30) */}
+              <div className="show-s"><div className="grid" style={{ gap: 10, paddingBottom: 10, marginBottom: 2, borderBottom: "1px solid var(--line)" }}>
+                <Field label="Market"><Select sm label="Market" value={trendCatFilter} onChange={setTrendCatFilter} options={[["all", "All markets"], ...TREND_PROPS.map((t) => [t, t])]} /></Field>
+                <Field label="Game"><Select sm label="Game" value={trendGameFilter} onChange={setTrendGameFilter} options={[["all", "All games"], ...trendGames.map((g) => [g.pk, g.label.replace("@", " at ")])]} /></Field>
+                <Field label="Side"><Seg label="Side" value={trendSideFilter} onChange={setTrendSideFilter} options={[["all", "Both"], ["over", "Over"], ["under", "Under"]]} /></Field>
+                <Field label="Sample"><Select sm label="Sample size" value={String(trendRecentN)} onChange={(v) => setTrendRecentN(Number(v))} options={[5, 8, 10, 15, 20].map((n) => [String(n), `Last ${n} games`])} /></Field>
+                <Field label="Sort"><SortPicker sort={trendSort} onSort={setTrendSort} fields={[["recentForm", `Last ${trendRecentN} hit rate`], ["cushion", `Clears ${Math.round(labTarget * 100)}%`], ["oppSoft", "Opp D softness"], ["vsOpp", "Vs opponent"], ["homeAway", "Home or away"], ["ev", "EV"], ["modelP", "Model"], ["odds", "Odds"], ["name", "Player"], ["game", "Game"], ["type", "Market"]]} /></Field>
+              </div></div>
               <label className="frow" style={{ gridTemplateColumns: "1fr 150px" }}><span>Target hit rate</span><Select sm label="Target hit rate" value={String(labTarget)} onChange={(v) => { setLabTarget(Number(v)); writeLS("ef_lab_target_v1", Number(v)); }} options={[0.5, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95].map((t) => [String(t), `${Math.round(t * 100)}%`])} /></label>
               <Field label="Minimum hit rate %"><TextIn value={trendMinHit} onChange={setTrendMinHit} /></Field>
               <label className="frow" style={{ gridTemplateColumns: "1fr 150px" }}><span>Measured on</span><Select sm label="Hit rate measured on" value={trendSplit} onChange={setTrendSplit} options={[["recentForm", "Recent form"], ["vsOpp", "Vs opponent"], ["homeAway", "Home or away"]]} /></label>

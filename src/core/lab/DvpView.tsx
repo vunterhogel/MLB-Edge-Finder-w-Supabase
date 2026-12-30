@@ -55,8 +55,6 @@ export function DvpView({ src, loading, modeKey, onMode, todayTeams, todayGoalie
         {src.modes.length > 1 ? <Select label="Positions" value={mode.key} onChange={onMode} options={src.modes.map((m) => [m.key, m.key === "group" ? "Position groups" : "Exact positions"])} /> : null}
         <span className="hide-s"><Seg label="Position" value={P.key} onChange={setPos} options={mode.positions.map((p) => [p.key, p.label])} /></span>
         <span className="show-s"><Select label="Position" value={P.key} onChange={setPos} options={mode.positions.map((p) => [p.key, p.label])} /></span>
-        {/* on a phone the table shows one stat at a time */}
-        <span className="show-s"><Select label="Stat" value={sk.k} onChange={(k) => setSort({ k, d: -1 })} options={stats.map((x) => [x.key, x.label])} /></span>
         <Seg label="Games" value={win} onChange={setWin} options={[["season", "Season"], ["recent", src.recentLabel]]} />
         {src.paceAdj ? <Switch on={pace} onChange={setPace} title="Per game at league-average pace, so fast teams don't look softer just for playing more possessions">Pace-adjusted</Switch> : null}
         <Switch on={todayOnly} onChange={setTodayOnly}>Today's teams</Switch>
@@ -68,22 +66,23 @@ export function DvpView({ src, loading, modeKey, onMode, todayTeams, todayGoalie
         What each team allows to {P.label.toLowerCase()} per game{win === "recent" ? ` over its ${src.recentLabel.toLowerCase()} games` : " this season"}{pace && src.paceAdj ? ", at league-average pace" : ""}. The small number is its defense rank: 1st = allows the least (the best defense, red), last = allows the most (the softest, green). Source: {src.source}{src.through ? `, through ${src.through}` : ""}.{mode.note ? ` ${mode.note}` : ""}
       </div>
       <div className="panel" style={{ overflowX: "auto" }}>
+        {/* every stat on every screen; on narrow ones the table scrolls sideways with the team column pinned (2026-12-30) */}
         <table className="tbl dense dvp">
           <thead><tr>
             <Th k="team" sort={sk} onSort={setSort}>Team</Th>
-            <th className="r hide-s">Games</th>
-            {stats.map((s) => <Th key={s.key} k={s.key} sort={sk} onSort={setSort} r className={s.key === sk.k ? "" : cx("hide-s", s.minor && "hide-t")} title={offense(s) ? `${s.label}: what this team's offense produces (rank 1st = most)` : `${s.label} allowed to ${P.label.toLowerCase()}`}>{s.short || s.label}</Th>)}
+            <th className="r">Games</th>
+            {stats.map((s) => <Th key={s.key} k={s.key} sort={sk} onSort={setSort} r title={offense(s) ? `${s.label}: what this team's offense produces (rank 1st = most)` : `${s.label} allowed to ${P.label.toLowerCase()}`}>{s.short || s.label}</Th>)}
           </tr></thead>
           <tbody>
-            <tr className="dvp-league"><td className="mid">League average</td><td className="hide-s" />{stats.map((s) => <td key={s.key} className={cx("r num mid", s.key === sk.k ? "" : "hide-s", s.key !== sk.k && s.minor && "hide-t")}>{table.league[P.key][s.key] != null ? (table.league[P.key][s.key] as number).toFixed(1) : "–"}</td>)}</tr>
+            <tr className="dvp-league"><td className="mid">League average</td><td />{stats.map((s) => <td key={s.key} className="r num mid">{table.league[P.key][s.key] != null ? (table.league[P.key][s.key] as number).toFixed(1) : "–"}</td>)}</tr>
             {teams.map((t) => {
               const row = table.cells[t][P.key], g = row[stats[0] ? stats[0].key : ""];
               return (
                 <tr key={t}>
-                  <td><span className="row" style={{ gap: 8 }}><Team sport={src.sport} ab={t} />{todayTeams[t] ? <Badge title={`Plays today: ${todayTeams[t]}`}>today</Badge> : null}{todayGoalies[t] ? <span className="note hide-s"><GoalieTag inline g={todayGoalies[t]} /></span> : null}</span></td>
-                  <td className="r num mid hide-s">{g ? g.games : "–"}</td>
+                  <td><span className="row" style={{ gap: 8 }}><Team sport={src.sport} ab={t} />{todayTeams[t] ? <Badge title={`Plays today: ${todayTeams[t]}`}>today</Badge> : null}{todayGoalies[t] ? <span className="note"><GoalieTag inline g={todayGoalies[t]} /></span> : null}</span></td>
+                  <td className="r num mid">{g ? g.games : "–"}</td>
                   {stats.map((s) => { const c = row[s.key], nn = table.teams.filter((x) => table.cells[x][P.key][s.key]?.perGame != null).length;
-                    return <td key={s.key} className={cx("r num dvp-cell", c && c.tier ? `t-${c.tier}` : "", s.key === sk.k ? "" : "hide-s", s.key !== sk.k && s.minor && "hide-t")} title={c ? `${t} ${describeCell(c, nn, s.label, P.label.toLowerCase(), offense(s))}` : ""}>{c && c.perGame != null ? c.perGame.toFixed(1) : "–"}<span className="dvp-rank">{c && c.rank != null ? ordinal(c.rank) : ""}</span></td>; })}
+                    return <td key={s.key} className={cx("r num dvp-cell", c && c.tier ? `t-${c.tier}` : "")} title={c ? `${t} ${describeCell(c, nn, s.label, P.label.toLowerCase(), offense(s))}` : ""}>{c && c.perGame != null ? c.perGame.toFixed(1) : "–"}<span className="dvp-rank">{c && c.rank != null ? ordinal(c.rank) : ""}</span></td>; })}
                 </tr>
               );
             })}
