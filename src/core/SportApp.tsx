@@ -4,7 +4,7 @@ import { BookmarkPlus, Bug, Check, ChevronDown, ChevronLeft, ChevronRight, Downl
 import { probToAmerican, suggestedUnits } from "./math";
 import { applyConsensus, consensusBooks } from "./consensus";
 import { annotateEntry } from "./provenance";
-import { appliedPulls, fetchServerPull, listServerPulls, saveAppliedPulls } from "./autopull";
+import { appliedPulls, fetchServerPull, listServerPulls, pullsForRebuild, saveAppliedPulls } from "./autopull";
 import { BoardHead, BoardRow, TrendRow } from "./cards";
 import { makeDeltaSignal } from "./signals";
 import { Chip, GameDetail, SlateFacts, slateFacts } from "./slate";
@@ -55,6 +55,9 @@ const clock = (iso) => fTime(iso);
 /* ============================================================ */
 // tab / onTabChange (optional): lets the app frame drive the active tab from the page address
 // (#/mlb/board). Without them the shell keeps its own tab state exactly as before.
+// when "Clear pulled odds" was used, per sport: the server rebuild leaves pulls from before it alone
+const LS_CLEARED = (id) => `ef_board_cleared_v1_${id}`;
+
 export default function SportApp({ sport, tab: routeTab = null, onTabChange = null }) {
   const { ALL_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, ODDS_TESTING_LIMIT, isLineType, matchesQuery, STAT_ORDER, TREND_PROPS } = sport.config;
   const { LS_CREDITS, MODEL_VERSION, appendBoardLog, boardLogReady, getBoardLogSaveError, loadBoardLog, loadBookOverrides, loadCredits, loadShowCoverage, saveBookOverrides, saveShowCoverage } = sport.storage;
@@ -190,7 +193,10 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   useEffect(() => { loadSchedule(date); /* eslint-disable-next-line */ }, [date]);
   useEffect(() => { setSlate(sport.id, { date, games }); /* eslint-disable-next-line */ }, [games]);
   useEffect(() => { if (Object.keys(board).length) saveBoard(sport.id, { date, book, board, coverage, pulledAt }); /* eslint-disable-next-line */ }, [board, coverage, pulledAt]);
-  function clearPulledOdds() { setBoard({}); setCoverage({}); setPulledAt({}); clearBoard(sport.id); }
+  function clearPulledOdds() {
+    setBoard({}); setCoverage({}); setPulledAt({}); clearBoard(sport.id);
+    try { localStorage.setItem(LS_CLEARED(sport.id), JSON.stringify({ date, at: new Date().toISOString() })); } catch { /* storage unavailable */ }
+  }
 
   async function loadDetail(g) {
     if (detail[g.pk] && detail[g.pk].ready) return detail[g.pk];
@@ -281,7 +287,10 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   // merge: an automatic pull covers the core stat lines only (supabase odds-collector, markets.json "auto"), so the
   // board keeps its earlier plays of any market type the pull didn't bring back (combos, rare markets), each with
   // its own older price time
-  function priceOdds(g, d, resData, booksNeeded, validOverrides, consBooks, { pricedAt, recordOnly, merge = false }) {
+  // hydrate: rebuilding the board from a pull saved on the server (no new information), so no snapshot is recorded,
+  // and a game that has already started keeps its rows out of the board log (they'd be priced with stats from after
+  // the price was captured)
+  function priceOdds(g, d, resData, booksNeeded, validOverrides, consBooks, { pricedAt, recordOnly, merge = false, hydrate = false }) {
     const allBms = (resData && resData.bookmakers) || [];
     const dataFor = (keys) => ({ ...resData, bookmakers: allBms.filter((b) => keys.includes(b.key)) });
     const data = dataFor(booksNeeded);
@@ -315,14 +324,16 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     // book last updated the quote (The Odds API's per-book last_update). Changes no probability.
     const quoteAtOf = Object.fromEntries(allBms.map((b) => [b.key, b.last_update || null]));
     const annotate = (e) => (sport.policy ? annotateEntry(e, { policy: sport.policy, modelVersion: MODEL_VERSION, quoteAt: quoteAtOf[e.book || book] || null, pricedAt }) : e);
-    const entries = entries0.map(withCons).map(annotate);
-    const lineEntries = lineEntries0.map(withCons).map(annotate);
+    const noLog = hydrate && Date.parse(g.gameTimeIso || "") <= Date.now();
+    const tag = (e) => (noLog ? { ...e, noLog: true } : e);
+    const entries = entries0.map(withCons).map(annotate).map(tag);
+    const lineEntries = lineEntries0.map(withCons).map(annotate).map(tag);
     entries.push(...lineEntries);
     // an automatic pull applied after the start was still a pregame price: record it as one, and leave the board alone
     const snapEntries = recordOnly ? entries.map((e) => ({ ...e, calc: e.calc ? { ...e.calc, live: null } : e.calc })) : entries;
     // every pull is a snapshot checkpoint (core/snapshots.ts): new information is stored, unchanged quotes only
     // move their last-seen time forward. Separate from the board log, which keeps first-seen rows.
-    if (sport.storage.snapshots && snapEntries.length) void sport.storage.snapshots.recordPull(sport.id, snapEntries, { date, at: pricedAt });
+    if (!hydrate && sport.storage.snapshots && snapEntries.length) void sport.storage.snapshots.recordPull(sport.id, snapEntries, { date, at: pricedAt });
     if (recordOnly) return entries.length;
     const returned = [...new Set(rows.map((r) => r.type)), ...lineEntries.map((e) => e.type)];
     const matched = [...new Set(entries.map((e) => e.type))];
@@ -438,15 +449,21 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   // pk -> capturedAt for each game whose board this sync priced
   async function syncServerPulls() {
     const updated = new Map();
-    if (syncingRef.current || date !== todayStr() || !games.length) return updated;
+    if (syncingRef.current || !games.length) return updated;
     syncingRef.current = true;
     try {
+      // first, any game this page has no prices for gets its board back from the pulls saved on the server
+      // (2026-12-31). Every pull, manual or automatic, from any device, is kept there, so a reload, a closed tab or
+      // a relaunched home-screen app never loses the odds and never needs credits to get them back.
+      const all = await listServerPulls(sport.id, date);
+      const latest = { ...pulledAt };
+      await rebuildFromServer(all, latest);
+      if (date !== todayStr()) return updated;   // new pulls are only priced in on today's slate
       if (!appliedRef.current) appliedRef.current = appliedPulls(sport.id);
       const done = appliedRef.current;
-      const list = (await listServerPulls(sport.id, date)).filter((p) => !done.has(p.id));
+      const list = all.filter((p) => !done.has(p.id));
       if (!list.length) return updated;
       const { validOverrides, booksNeeded, consBooks } = pullBooks();
-      const latest = { ...pulledAt };
       let last = null;
       for (const p of list) {
         const g = games.find((x) => !x.manual && matchEvent([{ id: p.oddsEventId, home_team: p.home, away_team: p.away, commence_time: p.commence }], x));
@@ -477,6 +494,34 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
     } catch { /* offline, or the table isn't reachable: manual pulls still work */ }
     finally { syncingRef.current = false; }
     return updated;
+  }
+  // For each game on the slate with no prices yet: its newest manual pull (all markets), plus any automatic pull after
+  // it (core stat lines), applied oldest first; a game with only automatic pulls gets those. Each game is tried once
+  // per date per page, and pulls from before a "Clear pulled odds" are left alone. latest (pk -> priced at) is updated.
+  const rebuiltRef = useRef({ date: null, pks: new Set() });
+  async function rebuildFromServer(all, latest) {
+    if (rebuiltRef.current.date !== date) rebuiltRef.current = { date, pks: new Set() };
+    const tried = rebuiltRef.current.pks;
+    const cleared = readLS(LS_CLEARED(sport.id), null);
+    const since = cleared && cleared.date === date ? Date.parse(cleared.at) : 0;
+    const todo = games.filter((g) => !g.manual && !tried.has(String(g.pk)) && !latest[g.pk]);
+    if (!todo.length) return;
+    const { validOverrides, booksNeeded, consBooks } = pullBooks();
+    for (const g of todo) {
+      const { use, full } = pullsForRebuild(all.filter((p) => matchEvent([{ id: p.oddsEventId, home_team: p.home, away_team: p.away, commence_time: p.commence }], g)), since);
+      if (!use.length) { tried.add(String(g.pk)); continue; }
+      const d = await loadDetail(g);
+      if (!d) continue;   // details still loading elsewhere: try again on the next sync
+      tried.add(String(g.pk));
+      for (const [i, p] of use.entries()) {
+        try {
+          const data = await fetchServerPull(p.id);
+          priceOdds(g, d, data, booksNeeded, validOverrides, consBooks, { pricedAt: p.capturedAt, merge: !(i === 0 && full), hydrate: true });
+          latest[g.pk] = p.capturedAt;
+          if (p.kind === "manual") sharedAtRef.current[g.pk] = p.capturedAt;
+        } catch { /* that one pull couldn't be read: the rest still apply */ }
+      }
+    }
   }
   // open pregame bets in this game that this pull can price: tracked before it was captured, not already at their
   // close, and not priced more recently (a later price never overwrites an earlier one)
@@ -548,8 +593,9 @@ export default function SportApp({ sport, tab: routeTab = null, onTabChange = nu
   // Logs ALL candidates — not just ones above the edge threshold — so we have unbiased
   // data for calibration analysis, CLV measurement, and residual model training.
   useEffect(() => {
-    if (boardEntries.length > 0) {
-      appendBoardLog(boardEntries, MODEL_VERSION, date).then(() => {
+    const loggable = boardEntries.filter((e) => !e.noLog);
+    if (loggable.length > 0) {
+      appendBoardLog(loggable, MODEL_VERSION, date).then(() => {
         setLogRows(loadBoardLog());
         const err = getBoardLogSaveError();
         if (err) setBoardLogSettleMsg(err);

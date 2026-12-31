@@ -67,6 +67,16 @@ export async function latestSharedPull(oddsEventId: string, scope: string, since
   } catch { return null; }
 }
 
+/** Which of one game's saved pulls (oldest first) rebuild its board (2026-12-31): the newest manual pull (it has every
+    market) and any automatic pull after it (core stat lines only), or every automatic pull when there's no manual one.
+    Pulls captured at or before sinceMs (a "Clear pulled odds") are skipped. full: the first one replaces the board
+    rather than merging into it. */
+export function pullsForRebuild(pulls: ServerPullMeta[], sinceMs = 0): { use: ServerPullMeta[]; full: boolean } {
+  const mine = pulls.filter((p) => Date.parse(p.capturedAt) > sinceMs);
+  const lastManual = mine.map((p) => p.kind).lastIndexOf("manual");
+  return lastManual >= 0 ? { use: mine.slice(lastManual), full: true } : { use: mine, full: false };
+}
+
 export async function gunzipBase64(b64: string): Promise<string> {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
