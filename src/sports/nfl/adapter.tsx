@@ -3,7 +3,7 @@
    Everything else (navigation by date, tracking, settlement, stats, persistence) is the MLB shell's. */
 import { ESPN_TO_NFLVERSE, loadMatchupData, loadPlayerUsage, matchupInputs } from "./matchups";
 import { ALL_PLAYER_PROPS, BOOKS, BOOK_LABELS, CATEGORY_ORDER, DEFAULT_LINE, HOME_FIELD_MULT, LG_PPG, ODDS_SPORT, ODDS_SPORT_PRESEASON, ODDS_TESTING_LIMIT, STADIUMS, SIGNAL_RULES, isLineType, matchesQuery, TYPE_TO_MARKET } from "./config";
-import { GAMELOG_ROWS, ESPN_WEB, TREND_PROPS, actualFor, buildGameLineEntries, buildTrendCard, fetchAthleteGamelog, fetchDepthChart, fetchEventOdds, fetchGameSummary, fetchLongCmpForEventTrySeasons, fetchOddsEvents, fetchRoster, fetchScheduleByDate, fetchStandings, fetchTeamStats, fetchWeather, gradeLine, jget, matchCurrentOdds, matchEvent, normName, parseEventOdds, parseGameOdds, searchPlayers, trendValueForGame } from "./data";
+import { GAMELOG_ROWS, ESPN_WEB, TREND_PROPS, actualFor, buildGameLineEntries, buildTrendCard, fetchAthleteGamelog, fetchDepthChart, fetchEventOdds, fetchGameSummary, fetchLongCmpForEventTrySeasons, fetchOddsEvents, fetchGameRoster, fetchRoster, fetchScheduleByDate, fetchStandings, fetchTeamStats, fetchWeather, gradeLine, jget, matchCurrentOdds, matchEvent, normName, parseEventOdds, parseGameOdds, searchPlayers, trendValueForGame } from "./data";
 import { CALIB_KEEP, MODEL_VERSION, ONE_SIDED_GAMMA, SHADOW_KEEP, SHADOW_KEEP_DEFAULT, SHADOW_LABEL, propPlayFactor, evalBet, gameProbs, projectProp } from "./engine";
 import { analysisCtx, featuredFromRosterAndDepth, playerCtx, posKey, propsForKind, propsForPos, rosterSpot, trendExtrasFromUsage } from "./context";
 import { createStorage } from "../../core/storage";
@@ -51,7 +51,13 @@ let currentSportKey = ODDS_SPORT;
 async function fetchScheduleForDate(date) {
   const games = await fetchScheduleByDate(date);
   currentSportKey = games.some((g) => g.seasonType === 1) ? ODDS_SPORT_PRESEASON : ODDS_SPORT;
-  return games;
+  // games kicking off within 3 hours: their gameday rosters (inactives), once ESPN has posted them (display only)
+  const soon = (g) => g.status === "SCHEDULED" && Date.parse(g.gameTimeIso || "") - Date.now() < 3 * 3600000;
+  return Promise.all(games.map(async (g) => {
+    if (!soon(g) || !g.awayId || !g.homeId) return g;
+    const [awayRoster, homeRoster] = await Promise.all([fetchGameRoster(g.pk, g.awayId), fetchGameRoster(g.pk, g.homeId)]);
+    return awayRoster || homeRoster ? { ...g, awayRoster, homeRoster } : g;
+  }));
 }
 
 /* ---------------- per-game detail (moved from the old page's loadDetail) ---------------- */
@@ -190,9 +196,22 @@ const game = {
   subtitle: (g) => (g.venue || "TBD") + (g.awayRec || g.homeRec ? ` · ${g.awayRec || "—"} / ${g.homeRec || "—"}` : ""),
   // expected vs confirmed: the player list is ESPN's depth chart plus the injury report. Inactives come out about
   // 90 minutes before kickoff and aren't in our data, so pregame it's always "expected" (MLB's "pending").
-  statusLabel: (g) => (g.status === "SCHEDULED" ? { t: "Starters expected", k: "", title: "Players are ESPN's depth chart plus the injury report. Inactives come out about 90 minutes before kickoff and aren't in our data, so check them before betting." } : null),
+  // expected vs confirmed (2026-12-31): confirmed once ESPN posts the gameday rosters with the inactives, about 90
+  // minutes before kickoff (data.ts fetchGameRoster). Before that it's the depth chart plus the injury report.
+  statusLabel: (g) => {
+    if (g.status !== "SCHEDULED") return null;
+    const n = [g.awayRoster, g.homeRoster].filter(Boolean).length;
+    if (n === 2) return { t: "Inactives posted", k: "accent", title: "Both teams' gameday inactives are posted" };
+    if (n === 1) return { t: "1 team's inactives in", k: "", title: "One team's gameday inactives are posted; the other's aren't yet" };
+    return { t: "Starters expected", k: "", title: "Players are ESPN's depth chart plus the injury report. Inactives are posted about 90 minutes before kickoff." };
+  },
   // the Slate row's per-team lines: record, starters expected (no pregame confirmation source yet), venue
-  facts: (g) => ({ note: g.venue || null, rows: [["away", g.away], ["home", g.home]].map(([s, ab]) => ({ team: ab, main: g[`${s}Rec`] || "", tag: g.status === "SCHEDULED" ? { t: "Expected", k: "", title: "Starters are ESPN's depth chart plus the injury report. Inactives come out about 90 minutes before kickoff and aren't in our data yet." } : null })) }),
+  facts: (g) => ({ note: g.venue || null, rows: [["away", g.away], ["home", g.home]].map(([s, ab]) => {
+    const r = g[`${s}Roster`];
+    return { team: ab, main: g[`${s}Rec`] || "",
+      tag: g.status !== "SCHEDULED" ? null : r ? { t: "Confirmed", k: "accent", title: r.inactive.length ? `Inactive: ${r.inactive.map((p) => p.name).join(", ")}` : "Gameday roster posted, nobody inactive" }
+        : { t: "Expected", k: "", title: "The depth chart plus the injury report. Inactives are posted about 90 minutes before kickoff." } };
+  }) }),
   finalSuffix: (g) => (g.period && g.period > 4 ? "/OT" : ""),
   liveLabel: (g) => `${g.period > 4 ? "OT" : `Q${g.period}`} ${g.clock || ""}`,
 };
@@ -203,7 +222,8 @@ function l4(gl, pos) {
   if (!cfg || !gl || !gl.recent || !gl.recent.games) return null;
   return `L${gl.recent.games} ${cfg[1]} ${((gl.recent[cfg[0]] || 0) / gl.recent.games).toFixed(1)}/g`;
 }
-function footballColumn(title, team, d) {
+function footballColumn(title, team, d, roster = null) {
+  const out = new Set(roster ? roster.inactive.map((p) => p.id) : []);
   const dst = { id: `dst-${team.teamId}`, pos: "DST", name: `${title.split(" ")[0]} D/ST` };
   // the game panel shows the starters (core); the Board and Trends use the whole list
   const rows = [...team.featured.filter((p) => p.core !== false), dst].map((p, i) => {
@@ -213,13 +233,13 @@ function footballColumn(title, team, d) {
     return {
       id: p.id, idx: i + 1, name: p.name,
       chip: { text: `${p.pos}${p.depthRank && p.depthRank < 90 ? p.depthRank : ""}`, tone: "muted", title: "position / depth-chart rank" },
-      chips: [p.depthConfirmed === false ? { text: "?", tone: "warn", title: "No confirmed depth chart for this team, so the order is the roster listing, not a verified starter" } : null, injuryChip(p.injuryStatus)].filter(Boolean),
+      chips: [out.has(String(p.id)) ? { text: "Inactive", tone: "bad", title: "On the gameday inactive list" } : null, p.depthConfirmed === false ? { text: "?", tone: "warn", title: "No confirmed depth chart for this team, so the order is the roster listing, not a verified starter" } : null, injuryChip(p.injuryStatus)].filter(Boolean),
       stat: l4(gl, pos),
       detail: [{ text: s && s.g ? `season: ${s.g} gm` : "season: n/a" }, ...(gl && gl.recent && gl.recent.games ? [{ text: `last ${gl.recent.games}: ${l4(gl, pos) || "—"}`, strong: true }] : [])],
       player: { id: p.id, name: p.name, pos: p.pos, teamId: team.teamId }, draft: { kind: pos, id: p.id, name: p.name },
     };
   });
-  return { title, empty: "— roster unavailable —", rows: team.featured.length ? rows : [] };
+  return { title, empty: "— roster unavailable —", right: roster ? "Inactives posted" : null, rows: team.featured.length ? rows : [] };
 }
 function slateView(g, d) {
   const gp = gameProbs(d.lambdaH, d.lambdaA);
@@ -231,7 +251,7 @@ function slateView(g, d) {
       ...(w ? [{ label: "TEMP", v: `${w.temp}°`, hot: w.temp >= 90, cold: w.temp <= 32 }, { label: "WIND", v: `${w.wind}mph`, hot: w.wind >= 15 }, { label: "RAIN", v: `${w.pop}%`, hot: w.pop >= 50 }] : []),
     ],
     gameLine: { lambdaA: d.lambdaA, lambdaH: d.lambdaH, home: gp.home, away: gp.away, total: gp.totalLambda, note: "team scoring environment (standings points for / against × home field). Game lines are experimental: once odds are pulled they anchor to the market total and spread." },
-    sections: [[footballColumn(`${g.away} (away)`, d.away, d), footballColumn(`${g.home} (home)`, d.home, d)]],
+    sections: [[footballColumn(`${g.away} (away)`, d.away, d, g.awayRoster), footballColumn(`${g.home} (home)`, d.home, d, g.homeRoster)]],
   };
 }
 

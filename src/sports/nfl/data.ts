@@ -70,6 +70,26 @@ export async function fetchScheduleByDate(date) {
   const d = await jget(`${ESPN_SITE}/scoreboard?dates=${String(date).replace(/-/g, "")}&limit=100`);
   return (d.events || []).map(mapGame);
 }
+/* ---- gameday rosters (2026-12-31) ----
+   About 90 minutes before kickoff ESPN posts each team's game roster: everyone dressed or not, with didNotPlay on the
+   inactives (the injury report's Outs plus the healthy scratches) and starter on ESPN's starters. Before that the
+   endpoint answers 404. Checked live on BAL @ CIN, 12/31: every injury-report Out was flagged, plus the scratches.
+   DISPLAY ONLY: the model's players are still the depth chart plus the injury report. */
+export function parseGameRoster(data) {
+  const es = (data && data.entries) || [];
+  if (!es.length) return null;
+  return {
+    inactive: es.filter((e) => e.didNotPlay).map((e) => ({ id: String(e.playerId), name: e.displayName || "" })),
+    starters: es.filter((e) => e.starter).map((e) => String(e.playerId)),
+  };
+}
+export async function fetchGameRoster(eventId, teamId) {
+  try {
+    const r = await fetch(`${ESPN_CORE}/events/${eventId}/competitions/${eventId}/competitors/${teamId}/roster`);
+    return r.ok ? parseGameRoster(await r.json()) : null;
+  } catch { return null; }
+}
+
 export async function fetchSchedule(seasonType, week, year) {
   const d = await jget(`${ESPN_SITE}/scoreboard?seasontype=${seasonType}&week=${week}&year=${year}`);
   return (d.events || []).map(mapGame);
